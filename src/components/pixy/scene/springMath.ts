@@ -18,7 +18,28 @@ export type PixyEmotion =
   | "oops"
   | "neutral";
 
-export type PixyGazeMode = "cursor" | "input" | "camera";
+export type PixyGazeMode =
+  | "cursor"
+  | "input"
+  | "camera"
+  | "user_checkin";
+
+export type PixySpeechGestureStyle =
+  | "greet_open"
+  | "vision_frame"
+  | "precision_weigh"
+  | "curious_inquire"
+  | "witty_aside"
+  | "insight_build"
+  | "triumph_lock";
+
+export type PixyComputingStyle =
+  | "chin_ponder"
+  | "holo_wrist_scan"
+  | "temple_eureka"
+  | "budget_abacus"
+  | "architect_draft"
+  | "uplink_encrypt";
 
 export interface Spring1D {
   value: number;

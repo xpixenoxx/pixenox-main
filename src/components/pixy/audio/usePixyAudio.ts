@@ -519,6 +519,7 @@ export function usePixyAudio({
   const sessionCounterRef = useRef(0);
   const isPlayingRealAudioRef = useRef(false);
   const blockedLineRef = useRef<string | null>(null);
+  const wakeVisemeLoopRef = useRef<(() => void) | null>(null);
 
   const ensureAudioContext = useCallback((): AudioContext | null => {
     if (typeof window === "undefined") return null;
@@ -655,6 +656,7 @@ export function usePixyAudio({
           acoustic,
           phonemes,
         };
+        wakeVisemeLoopRef.current?.();
 
         const done = new Promise<void>((resolve) => {
           source.onended = () => {
@@ -995,11 +997,35 @@ export function usePixyAudio({
         );
       }
 
-      raf = requestAnimationFrame(tick);
+      const isActiveViseme =
+        isPlayingRealAudioRef.current ||
+        cur.energy > 0 ||
+        cur.aa > 0 ||
+        cur.oh > 0 ||
+        cur.ee > 0 ||
+        cur.mbp > 0 ||
+        cur.fv > 0 ||
+        cur.th > 0 ||
+        syntheticVisemeRef.current.energy > 0.003;
+
+      if (isActiveViseme) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        raf = 0;
+      }
+    };
+
+    wakeVisemeLoopRef.current = () => {
+      if (raf === 0) {
+        raf = requestAnimationFrame(tick);
+      }
     };
 
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      wakeVisemeLoopRef.current = null;
+      if (raf !== 0) cancelAnimationFrame(raf);
+    };
   }, [stageElementRef]);
 
   /** Character-level phonetic fallback ONLY when muted / autoplay-locked during Pixy's own speech */
@@ -1025,6 +1051,7 @@ export function usePixyAudio({
     } else {
       sv.energy *= 0.2; sv.aa = 0; sv.oh = 0; sv.ee = 0; sv.mbp = 0.32; sv.fv = 0; sv.th = 0;
     }
+    wakeVisemeLoopRef.current?.();
   }, []);
 
   const playSfx = useCallback(
@@ -1036,6 +1063,8 @@ export function usePixyAudio({
         | "delight"
         | "copy"
         | "wink"
+        | "ping"
+        | "scan"
         | "giggle"
         | "purr"
         | "spin"
@@ -1072,6 +1101,34 @@ export function usePixyAudio({
         gain.connect(ctx.destination);
         osc.start(now);
         osc.stop(now + 0.085);
+      } else if (kind === "ping") {
+        [784, 1174.66].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          const t0 = now + idx * 0.09;
+          osc.frequency.setValueAtTime(freq, t0);
+          gain.gain.setValueAtTime(0.032, t0);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + 0.24);
+        });
+      } else if (kind === "scan") {
+        [660, 990].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          const t0 = now + idx * 0.055;
+          osc.frequency.setValueAtTime(freq, t0);
+          gain.gain.setValueAtTime(0.028, t0);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + 0.15);
+        });
       } else if (kind === "wink") {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();

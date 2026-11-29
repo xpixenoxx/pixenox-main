@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, ThreeEvent, useFrame, useThree } from "@react-three/fiber";
-import { ContactShadows, Environment, Lightformer, useGLTF } from "@react-three/drei";
+import { ContactShadows, Environment, Lightformer, meshBounds, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { PixyVisemeFrame } from "../audio/usePixyAudio";
@@ -11,9 +11,11 @@ import {
   clamp,
   createSpring1D,
   createSpring2D,
+  PixyComputingStyle,
   PixyEmotion,
   PixyGazeMode,
   PixyReactiveMood,
+  PixySpeechGestureStyle,
   stepSpring1D,
   stepSpring2D,
 } from "./springMath";
@@ -24,6 +26,10 @@ export interface PixyStudioStageProps {
   mood: PixyReactiveMood;
   emotion?: PixyEmotion;
   gazeMode: PixyGazeMode;
+  /** Context-matched conversational hand-gesture choreography while Pixy speaks to the user */
+  speechStyle?: PixySpeechGestureStyle;
+  /** Context-matched interactive bot action while "PIXY IS COMPUTING" is shown between lines/steps */
+  computingStyle?: PixyComputingStyle;
   inputTargetNDC?: { x: number; y: number } | null;
   hoveredPillNDC?: { x: number; y: number } | null;
   errorBurstId: number;
@@ -123,6 +129,8 @@ function RiggedPixyActor({
   mood,
   emotion = "welcoming",
   gazeMode,
+  speechStyle = "greet_open",
+  computingStyle = "chin_ponder",
   inputTargetNDC,
   hoveredPillNDC,
   errorBurstId,
@@ -572,16 +580,26 @@ function RiggedPixyActor({
     };
   }, [scene]);
 
+  // Exact perspective angle from Pixy (stageX, 0) straight into the camera lens at (0, 5.35)
+  // so Pixy appears 100% dead-straight front-facing to the user on screen!
+  const cameraFacingYaw = Math.atan2(-stageX, 5.35);
+
   // Snappy precision servo springs (fast, clean robotic lock-in with zero wobble!)
   const eyeSpring = useRef(createSpring2D(0, 0));
   const headSpring = useRef(createSpring2D(0, 0));
   const torsoSpring = useRef(createSpring2D(0, 0));
   const headRollSpring = useRef(createSpring1D(0));
   const torsoBankSpring = useRef(createSpring1D(0));
-  const torsoYawSpring = useRef(createSpring1D(0));
+  const torsoYawSpring = useRef(createSpring1D(cameraFacingYaw));
   const spinSpring = useRef(createSpring1D(0));
   const spinTargetRef = useRef(0);
-  const irisScaleSpring = useRef(createSpring1D(1.0));
+  const entranceYSpring = useRef(createSpring1D(-0.22)); // Anti-gravity hover rise onto stage -> 0!
+  const irisScaleSpring = useRef(createSpring1D(1.10));
+
+  const hitProxyMat = useMemo(
+    () => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
+    []
+  );
 
   const browSprings = useRef({
     welcome: createSpring1D(0.45),
@@ -631,18 +649,32 @@ function RiggedPixyActor({
   const hdRSpring = useRef({ x: createSpring1D(0), y: createSpring1D(0.10), z: createSpring1D(-0.04) });
 
   // Autonomous AI-Bot Action Timers
+  const showupStartRef = useRef(-99999);
   const waveUntilRef = useRef(0);
   const winkStartRef = useRef(-99999);
   const winkSideRef = useRef<"L" | "R">("R");
   const browSideRef = useRef<"L" | "R">("R");
+  const presentTextUntilRef = useRef(0);
+  const inviteInputUntilRef = useRef(0);
+  const blueprintUntilRef = useRef(0);
+  const calibrateUntilRef = useRef(0);
+  const synthesizeUntilRef = useRef(0);
+  const affirmUntilRef = useRef(0);
+  const checkinStartRef = useRef(-99999);
   const hurrayUntilRef = useRef(0);
-  const hoverSpinUntilRef = useRef(0);
   const vibeUntilRef = useRef(0);
-  const hoverHopUntilRef = useRef(0);
   const nodUntilRef = useRef(0);
   const sensorPerkUntilRef = useRef(0);
   const lastPerkSoundAtRef = useRef(0);
   const isHoveringPixyRef = useRef(false);
+
+  // Trigger autonomous "Showing Up" entrance choreography on initial stage mount!
+  useEffect(() => {
+    const now = performance.now();
+    showupStartRef.current = now;
+    waveUntilRef.current = now + 1850;
+    nodUntilRef.current = now + 720;
+  }, []);
 
   const lastEmotionRef = useRef<PixyEmotion>(emotion);
   useEffect(() => {
@@ -660,27 +692,39 @@ function RiggedPixyActor({
     lastGestureIdRef.current = gestureEvent.id;
     const now = performance.now();
 
-    if (gestureEvent.kind === "wave") {
-      // Bot Salute + Precision Greeting Wave + Affirmation Nod
-      waveUntilRef.current = now + 2200;
+    if (gestureEvent.kind === "showup") {
+      // Re-run smooth anti-gravity stage arrival + salute wave facing dead-straight at user!
+      entranceYSpring.current.value = -0.20;
+      showupStartRef.current = now;
+      waveUntilRef.current = now + 1850;
+      nodUntilRef.current = now + 680;
+    } else if (gestureEvent.kind === "wave") {
+      waveUntilRef.current = now + 2100;
       nodUntilRef.current = now + 560;
     } else if (gestureEvent.kind === "wink") {
-      // Crisp Optic Shutter Wink + Servo Nod
       winkSideRef.current = browSideRef.current;
       winkStartRef.current = now;
       nodUntilRef.current = now + 520;
-    } else if (gestureEvent.kind === "hurray") {
-      // AI Bot Power-Up & Mecha Victory Boost!
-      hurrayUntilRef.current = now + 2400;
-    } else if (gestureEvent.kind === "spin") {
-      // 360° Anti-Gravity Hover-Turn
-      spinTargetRef.current += Math.PI * 2;
-      hoverSpinUntilRef.current = now + 1750;
+    } else if (gestureEvent.kind === "present_text") {
+      presentTextUntilRef.current = now + 2050;
+    } else if (gestureEvent.kind === "invite_input") {
+      inviteInputUntilRef.current = now + 2450;
+      nodUntilRef.current = now + 520;
+    } else if (gestureEvent.kind === "blueprint_frame") {
+      blueprintUntilRef.current = now + 2350;
+    } else if (gestureEvent.kind === "scope_calibrate") {
+      calibrateUntilRef.current = now + 2250;
+    } else if (gestureEvent.kind === "data_synthesize") {
+      synthesizeUntilRef.current = now + 2350;
+    } else if (gestureEvent.kind === "affirm_lock") {
+      affirmUntilRef.current = now + 1350;
+      nodUntilRef.current = now + 560;
+    } else if (gestureEvent.kind === "checkin_ping") {
+      checkinStartRef.current = now;
+    } else if (gestureEvent.kind === "hurray" || gestureEvent.kind === "uplink_boost") {
+      hurrayUntilRef.current = now + 2450;
     } else if (gestureEvent.kind === "vibe") {
-      // Bot Telemetry Rhythm Pulse
-      vibeUntilRef.current = now + 2300;
-    } else if (gestureEvent.kind === "tickle") {
-      hoverHopUntilRef.current = now + 1150;
+      vibeUntilRef.current = now + 2200;
     } else if (gestureEvent.kind === "nod") {
       nodUntilRef.current = now + 560;
     }
@@ -749,9 +793,8 @@ function RiggedPixyActor({
       nodUntilRef.current = now + 500;
       onTouchZone?.("face_boop");
     } else {
-      spinTargetRef.current += Math.PI * 2;
-      hoverSpinUntilRef.current = now + 1750;
-      hoverHopUntilRef.current = now + 1150;
+      blueprintUntilRef.current = now + 2200;
+      nodUntilRef.current = now + 520;
       onTouchZone?.("belly_tickle");
     }
   };
@@ -785,17 +828,29 @@ function RiggedPixyActor({
     const isWinking = !inErrorBurst && winkElapsed >= 0 && winkElapsed < WINK_DURATION_MS;
     const winkCurve = isWinking ? evalWinkCurve(winkElapsed / WINK_DURATION_MS) : 0;
 
+    const showupElapsed = now - showupStartRef.current;
+    const isShowingUp = !inErrorBurst && showupElapsed >= 0 && showupElapsed < 1750;
+    const showupPhase = isShowingUp ? showupElapsed / 1750 : 1;
+
+    const checkinElapsed = now - checkinStartRef.current;
+    const isCheckingIn = !inErrorBurst && checkinElapsed >= 0 && checkinElapsed < 3400;
+    const checkinPhase = isCheckingIn ? checkinElapsed / 3400 : 0;
+
     const isHurray = now < hurrayUntilRef.current && !inErrorBurst;
-    const isHoverSpin = now < hoverSpinUntilRef.current && !inErrorBurst;
     const isVibing = now < vibeUntilRef.current && !inErrorBurst && !isHurray;
-    const isHoverHop = now < hoverHopUntilRef.current && !inErrorBurst;
+    const isPresentingText = now < presentTextUntilRef.current && !inErrorBurst;
+    const isInvitingInput = now < inviteInputUntilRef.current && !inErrorBurst;
+    const isBlueprinting = now < blueprintUntilRef.current && !inErrorBurst;
+    const isCalibrating = now < calibrateUntilRef.current && !inErrorBurst;
+    const isSynthesizing = now < synthesizeUntilRef.current && !inErrorBurst;
+    const isAffirming = now < affirmUntilRef.current && !inErrorBurst;
     const isSensorPerked = now < sensorPerkUntilRef.current && !inErrorBurst;
     const isWaving =
       now < waveUntilRef.current &&
       !inErrorBurst &&
       !isHurray &&
       !isVibing &&
-      !isHoverHop &&
+      !isCheckingIn &&
       mood !== "thinking";
     const isNodding = now < nodUntilRef.current && !inErrorBurst;
 
@@ -803,12 +858,14 @@ function RiggedPixyActor({
       ? "oops"
       : isHurray
         ? "hurray"
-        : isHoverSpin
-          ? "spin"
-          : isHoverHop || isSensorPerked
+        : isCheckingIn
+          ? "curious"
+          : isSensorPerked
             ? "joy"
             : mood === "thinking"
-              ? "curious"
+              ? computingStyle === "budget_abacus"
+                ? "sassy"
+                : "curious"
               : mood === "budget"
                 ? "sassy"
                 : emotion;
@@ -823,75 +880,151 @@ function RiggedPixyActor({
     }
 
     // -------------------------------------------------------
-    // 1. PRECISION SERVO GAZE & BOT HEAD-TILT LOCK
+    // 1. TURN-BASED ORIENTATION (Perspective-Corrected to Camera Lens at [0, 0.06, 5.35]):
+    //    - Talking (`mood === "speaking"`): `cameraFacingYaw` = DEAD-STRAIGHT face towards the user!
+    //    - User Input (`gazeMode === "input"`): Turns further left towards the input / options!
+    //    - 10s Check-In (`isCheckingIn`): `cameraFacingYaw` = DEAD-STRAIGHT face towards the user!
     // -------------------------------------------------------
     let targetGazeX = 0;
-    let targetGazeY = 0;
+    let targetGazeY = -0.04; // Aligns Pixy's eye height (+0.39) straight into camera lens (+0.06)
     let targetRoll = 0;
     let torsoForwardLean = 0;
+    let stageConvoYawTarget = cameraFacingYaw;
 
     const pointerFresh =
       pointerRef.current.active && now - pointerRef.current.lastMoveAt < 4500;
 
-    if (isSensorPerked) {
-      targetGazeX = clamp((pointerRef.current.x - headScreenAnchorNDC.x) * 0.45, -0.4, 0.4);
-      targetGazeY = 0.12;
-      targetRoll = 0.10;
+    if (isCheckingIn || gazeMode === "user_checkin") {
+      // 10-Second User Inactivity Check-In (kept 100% intact!):
+      if (isCheckingIn && checkinPhase > 0.80) {
+        targetGazeX = isMobile ? 0 : -0.42;
+        targetGazeY = isMobile ? -0.28 : -0.14;
+        targetRoll = -0.06;
+        torsoForwardLean = 0.05;
+        stageConvoYawTarget = cameraFacingYaw - (isMobile ? 0 : 0.16);
+      } else {
+        targetGazeX = 0.0;
+        targetGazeY = -0.04;
+        targetRoll = isCheckingIn && checkinPhase > 0.44 ? -0.13 : 0.16;
+        torsoForwardLean = 0.068;
+        stageConvoYawTarget = cameraFacingYaw; // Dead-straight at user!
+      }
+    } else if (isSensorPerked) {
+      targetGazeX = clamp((pointerRef.current.x - headScreenAnchorNDC.x) * 0.35, -0.32, 0.32);
+      targetGazeY = 0.06;
+      targetRoll = 0.09;
+      stageConvoYawTarget = cameraFacingYaw;
     } else if (isHurray) {
       targetGazeX = 0.0;
-      targetGazeY = 0.12;
+      targetGazeY = 0.06;
       targetRoll = 0.0;
-      torsoForwardLean = -0.05;
+      torsoForwardLean = -0.04;
+      stageConvoYawTarget = cameraFacingYaw;
     } else if (mood === "thinking") {
-      // Quantized stepped AI Radar / Telemetry Scan!
-      const stepScan = Math.round(Math.sin(t * 2.4) * 1.6) * 0.16;
-      targetGazeX = -0.10 + stepScan;
-      targetGazeY = 0.16;
-      targetRoll = 0.15;
-    } else if (hoveredPillNDC) {
-      targetGazeX = clamp((hoveredPillNDC.x - headScreenAnchorNDC.x) * 0.78, -0.65, 0.55);
-      targetGazeY = clamp((hoveredPillNDC.y - headScreenAnchorNDC.y) * 0.85, -0.52, 0.52);
-      targetRoll = -0.07;
-      torsoForwardLean = 0.055;
+      // CONTEXT-AWARE BOT COMPUTING ORIENTATION ("PIXY IS COMPUTING" both on turn load & line-to-line):
+      // Keeps torso centered straight towards the user (`cameraFacingYaw`) while head & eyes match `computingStyle`!
+      stageConvoYawTarget = cameraFacingYaw;
+      if (computingStyle === "chin_ponder") {
+        // Finger-on-chin contemplation: thoughtful head tilt + upward pondering eyes, with periodic glance at user!
+        const glanceUser = Math.sin(t * 1.15) > 0.76;
+        targetGazeX = glanceUser ? 0.0 : (Math.sin(t * 1.6) > 0 ? -0.16 : 0.16);
+        targetGazeY = glanceUser ? -0.04 : 0.15;
+        targetRoll = 0.115;
+        torsoForwardLean = 0.035;
+      } else if (computingStyle === "holo_wrist_scan") {
+        // Reading left wrist holo-console, periodically flicking eyes up to check the user!
+        const checkUser = Math.sin(t * 1.75) > 0.72;
+        targetGazeX = checkUser ? 0.0 : 0.05 + Math.sin(t * 3.2) * 0.08;
+        targetGazeY = checkUser ? -0.04 : -0.24;
+        targetRoll = 0.06;
+        torsoForwardLean = 0.05;
+      } else if (computingStyle === "temple_eureka") {
+        // Hand at temple/cheek sharpening next insight: intrigued opposite head-cock + stepped skyward scan!
+        const glanceUser = Math.sin(t * 1.3) > 0.75;
+        targetGazeX = glanceUser ? 0.0 : Math.round(Math.sin(t * 2.1) * 1.2) * 0.14;
+        targetGazeY = glanceUser ? -0.04 : 0.14;
+        targetRoll = -0.11;
+        torsoForwardLean = 0.03;
+      } else if (computingStyle === "budget_abacus") {
+        // Weighing engineering scope vs timeline: rhythmic micro head-tilts & crisp left-right comparison!
+        targetGazeX = Math.sin(t * 2.6) * 0.12;
+        targetGazeY = 0.03;
+        targetRoll = Math.sin(t * 3.4) * 0.085;
+        torsoForwardLean = 0.04;
+      } else if (computingStyle === "architect_draft") {
+        // Eyes & head actively follow Pixy's own sketching right hand across mid-air!
+        const draftX = Math.round(Math.sin(t * 2.2) * 1.3) * 0.15;
+        const draftY = Math.cos(t * 2.2) * 0.10;
+        targetGazeX = -0.08 + draftX;
+        targetGazeY = 0.06 + draftY;
+        targetRoll = -0.06;
+        torsoForwardLean = 0.035;
+      } else {
+        // "uplink_encrypt": Focused chest-core packet verification + reassuring upward glance at user!
+        const checkUser = Math.sin(t * 2.0) > 0.55;
+        targetGazeX = 0.0;
+        targetGazeY = checkUser ? -0.04 : -0.18;
+        targetRoll = 0.04;
+        torsoForwardLean = 0.045;
+      }
     } else if (
-      gazeMode === "camera" ||
       mood === "speaking" ||
+      gazeMode === "camera" ||
       mood === "delighted" ||
       isWaving ||
       isWinking
     ) {
-      targetGazeX = pointerFresh
-        ? clamp((pointerRef.current.x - headScreenAnchorNDC.x) * 0.22, -0.30, 0.30)
-        : -0.05;
-      targetGazeY = pointerFresh
-        ? clamp((pointerRef.current.y - headScreenAnchorNDC.y) * 0.18, -0.22, 0.22)
-        : 0.02;
+      // WHILE TALKING TO THE USER:
+      // Lock Hips & Gaze 100% straight along the camera ray (`cameraFacingYaw`, `targetGazeX = 0`)
+      // with zero cursor pull so Pixy faces DEAD-STRAIGHT towards the user!
+      stageConvoYawTarget = cameraFacingYaw;
+      targetGazeX = 0.0;
+      targetGazeY = -0.04 + audioEnergy * 0.02;
+      torsoForwardLean = 0.035 + audioEnergy * 0.025;
 
-      // Subtle analytical bot head-cock (clean & mechanical, never girly!)
-      targetRoll =
-        liveEmotion === "curious"
-          ? 0.13
-          : liveEmotion === "sassy" || liveEmotion === "flirty"
-            ? (browSideRef.current === "R" ? -0.08 : 0.08)
-            : isWaving
-              ? 0.07
-              : 0;
-    } else if (gazeMode === "input") {
-      const ix = inputTargetNDC?.x ?? (isMobile ? 0 : -0.42);
-      const iy = inputTargetNDC?.y ?? (isMobile ? -0.32 : -0.10);
-      targetGazeX = clamp((ix - headScreenAnchorNDC.x) * 0.68, -0.58, 0.50);
-      targetGazeY = clamp((iy - headScreenAnchorNDC.y) * 0.80, -0.50, 0.50);
-      targetRoll = -0.06;
-      torsoForwardLean = 0.05;
+      if (speechStyle === "curious_inquire" || liveEmotion === "curious") {
+        targetRoll = 0.09 + Math.sin(t * 1.8) * 0.025;
+      } else if (speechStyle === "precision_weigh") {
+        targetRoll = Math.sin(t * 3.2) * 0.06;
+      } else if (
+        speechStyle === "witty_aside" ||
+        liveEmotion === "sassy" ||
+        liveEmotion === "flirty"
+      ) {
+        targetRoll = browSideRef.current === "R" ? -0.07 : 0.07;
+      } else if (isWaving) {
+        targetRoll = 0.06;
+      } else {
+        targetRoll = Math.sin(t * 1.5) * 0.035;
+      }
+    } else if (gazeMode === "input" || hoveredPillNDC) {
+      // WHILE USER IS GIVING INPUT / CHOOSING OPTIONS:
+      // Rotate left from `cameraFacingYaw` towards the input / options column!
+      stageConvoYawTarget = cameraFacingYaw - (isMobile ? 0 : 0.18);
+      torsoForwardLean = 0.058;
+
+      if (hoveredPillNDC) {
+        targetGazeX = clamp((hoveredPillNDC.x - headScreenAnchorNDC.x) * 0.62, -0.54, 0.45);
+        targetGazeY = clamp((hoveredPillNDC.y - headScreenAnchorNDC.y) * 0.80, -0.48, 0.48);
+        targetRoll = -0.06;
+      } else {
+        const ix = inputTargetNDC?.x ?? (isMobile ? 0 : -0.46);
+        const iy = inputTargetNDC?.y ?? (isMobile ? -0.32 : -0.14);
+        targetGazeX = clamp((ix - headScreenAnchorNDC.x) * 0.58, -0.52, 0.45);
+        targetGazeY = clamp((iy - headScreenAnchorNDC.y) * 0.78, -0.48, 0.48);
+        targetRoll = -0.06;
+      }
     } else if (pointerFresh && !reducedMotion) {
-      targetGazeX = clamp((pointerRef.current.x - headScreenAnchorNDC.x) * 0.84, -0.74, 0.74);
-      targetGazeY = clamp((pointerRef.current.y - headScreenAnchorNDC.y) * 0.84, -0.60, 0.60);
-      targetRoll = -targetGazeX * 0.08;
+      stageConvoYawTarget = cameraFacingYaw;
+      targetGazeX = clamp((pointerRef.current.x - headScreenAnchorNDC.x) * 0.72, -0.62, 0.62);
+      targetGazeY = clamp((pointerRef.current.y - headScreenAnchorNDC.y) * 0.78, -0.55, 0.55);
+      targetRoll = -targetGazeX * 0.07;
       if (isHoveringPixyRef.current) torsoForwardLean = 0.04;
     } else {
+      stageConvoYawTarget = cameraFacingYaw;
       targetGazeX = scan.scanYawOffset;
-      targetGazeY = scan.scanPitchOffset;
-      targetRoll = scan.scanYawOffset * -0.25;
+      targetGazeY = -0.04 + scan.scanPitchOffset;
+      targetRoll = scan.scanYawOffset * -0.22;
     }
 
     if (isVibing) targetRoll = Math.sin(t * 5.6) * 0.08;
@@ -901,7 +1034,8 @@ function RiggedPixyActor({
     const headPos = stepSpring2D(headSpring.current, targetGazeX, targetGazeY, 90, 19, dt);
     const torsoPos = stepSpring2D(torsoSpring.current, targetGazeX, targetGazeY, 36, 12, dt);
     const rollVal = stepSpring1D(headRollSpring.current, targetRoll, 81, 18, dt);
-    const spinYaw = stepSpring1D(spinSpring.current, spinTargetRef.current, 64, 16, dt);
+    const spinYaw = stepSpring1D(spinSpring.current, spinTargetRef.current, 54, 15, dt);
+    const entranceOffsetY = stepSpring1D(entranceYSpring.current, 0, 48, 14, dt);
 
     const errorHeadShakeYaw =
       inErrorBurst && !reducedMotion
@@ -914,22 +1048,24 @@ function RiggedPixyActor({
     const nodPitch = isNodding ? Math.sin(clamp(nodPhase, 0, 1) * Math.PI * 2) * 0.14 : 0;
 
     // -------------------------------------------------------
-    // 2. ANTI-GRAVITY BOT HOVER, POWER-UP LIFT & BALANCED STANCE (ZERO HIP-POP!)
+    // 2. ANTI-GRAVITY BOT HOVER, ENTRANCE GLIDE & BALANCED STANCE
     // -------------------------------------------------------
     if (rootGroupRef.current) {
-      // Smooth anti-gravity hover float — gentle, not shaky
       let hoverY = Math.sin(t * 1.35) * 0.008;
       if (isHurray) {
-        hoverY = 0.055 + Math.sin(t * 7.2) * 0.025; // Power-Up anti-gravity hover boost!
-      } else if (isHoverSpin || isHoverHop) {
-        hoverY = 0.045 + Math.sin(t * 5.4) * 0.018;
+        hoverY = 0.052 + Math.sin(t * 7.2) * 0.022;
+      } else if (isCheckingIn) {
+        hoverY = 0.020 + Math.sin(t * 3.8) * 0.010;
       } else if (isVibing) {
-        hoverY = Math.abs(Math.sin(t * 5.6)) * 0.030;
+        hoverY = Math.abs(Math.sin(t * 5.6)) * 0.026;
       }
 
-      rootGroupRef.current.position.set(stageX, stageY + (reducedMotion ? 0 : hoverY), 0);
+      rootGroupRef.current.position.set(
+        stageX,
+        stageY + (reducedMotion ? 0 : hoverY + entranceOffsetY),
+        0
+      );
       rootGroupRef.current.rotation.y = reducedMotion ? 0 : spinYaw;
-      // No per-frame scale pulse — it causes visible micro-jitter on the body
       rootGroupRef.current.scale.setScalar(actorScale);
     }
 
@@ -970,18 +1106,16 @@ function RiggedPixyActor({
       b.quaternion.copy(scratchLocalQuat);
     };
 
-    // Pure aerodynamic bot banking (zero girly hip-cocking!)
-    const spinVelocityBank = clamp(-spinSpring.current.velocity * 0.022, -0.14, 0.14);
-    const targetBank = isVibing ? Math.sin(t * 5.6) * 0.05 : spinVelocityBank;
-    const targetTorsoYaw = isVibing ? Math.cos(t * 5.6) * 0.08 : 0;
+    const spinVelocityBank = clamp(-spinSpring.current.velocity * 0.022, -0.12, 0.12);
+    const targetBank = isVibing ? Math.sin(t * 5.6) * 0.04 : spinVelocityBank;
+    const targetTorsoYaw = stageConvoYawTarget + (isVibing ? Math.cos(t * 5.6) * 0.06 : 0);
 
     const torsoBank = stepSpring1D(torsoBankSpring.current, reducedMotion ? 0 : targetBank, 64, 16, dt);
-    const torsoYaw = stepSpring1D(torsoYawSpring.current, reducedMotion ? 0 : targetTorsoYaw, 64, 16, dt);
+    const torsoYaw = stepSpring1D(torsoYawSpring.current, reducedMotion ? stageConvoYawTarget : targetTorsoYaw, 56, 15, dt);
 
-    const stageConvoYaw = isMobile ? 0 : -0.15;
-    applyParentSpaceDelta("Hips", 0, stageConvoYaw + torsoYaw, torsoBank);
-    applyParentSpaceDelta("Leg_L", isHurray || isHoverSpin ? 0.08 : 0, 0, -torsoBank * 0.5);
-    applyParentSpaceDelta("Leg_R", isHurray || isHoverSpin ? 0.08 : 0, 0, -torsoBank * 0.5);
+    applyParentSpaceDelta("Hips", 0, torsoYaw, torsoBank);
+    applyParentSpaceDelta("Leg_L", isHurray || isShowingUp ? 0.06 : 0, 0, -torsoBank * 0.5);
+    applyParentSpaceDelta("Leg_R", isHurray || isShowingUp ? 0.06 : 0, 0, -torsoBank * 0.5);
 
     const spineForwardPitch = torsoForwardLean - torsoPos.y * 0.04;
     applyParentSpaceDelta(
@@ -991,7 +1125,7 @@ function RiggedPixyActor({
       -torsoPos.x * 0.025
     );
 
-    const speechJawFollow = clamp(vf.aa * 0.022, 0, 0.022);
+    const speechJawFollow = clamp(vf.aa * 0.026 + audioEnergy * 0.042, 0, 0.065);
     const totalHeadYaw = headPos.x * 0.46 + errorHeadShakeYaw;
     const totalHeadPitch = -headPos.y * 0.30 + errorHeadDipPitch + nodPitch + speechJawFollow;
     applyParentSpaceDelta("Neck", totalHeadPitch * 0.32, totalHeadYaw * 0.32, rollVal * 0.35);
@@ -1002,22 +1136,22 @@ function RiggedPixyActor({
     applyParentSpaceDelta("Eye_L", eyeExtraPitch, eyeExtraYaw, 0);
     applyParentSpaceDelta("Eye_R", eyeExtraPitch, eyeExtraYaw, 0);
 
-    // Dynamic Crystal Pupil Aperture Zoom (driven cleanly in shader so eyelids never Z-fight!)
     const targetIrisScale =
-      liveEmotion === "hurray"
-        ? 1.12
-        : liveEmotion === "joy" || liveEmotion === "spin"
-          ? 1.07
-          : liveEmotion === "curious"
-            ? 0.90 // crisp analytical optical zoom-focus!
-            : 1.0;
+      isCheckingIn
+        ? 1.09
+        : liveEmotion === "hurray"
+          ? 1.12
+          : liveEmotion === "joy" || liveEmotion === "spin"
+            ? 1.07
+            : liveEmotion === "curious"
+              ? 0.90
+              : 1.0;
     const irisScale = stepSpring1D(irisScaleSpring.current, targetIrisScale, 110, 21, dt);
     gemUniforms.uPupilScale.value = irisScale;
 
     // -------------------------------------------------------
-    // 3. PRECISION AI-BOT ARM CHOREOGRAPHY (ZERO HAND-ON-HIP / GIRL ACTIONS!)
+    // 3. CONTEXTUAL AI-BOT ARM & HAND CHOREOGRAPHY
     // -------------------------------------------------------
-    // Balanced neutral bot ready-stance: symmetric arms comfortably alongside chassis
     let tUaL = { x: 0.0, y: -0.15, z: -0.56 };
     let tFaL = { x: 0.0, y: -0.30, z: 0.12 };
     let tHdL = { x: 0.0, y: -0.10, z: 0.05 };
@@ -1028,7 +1162,7 @@ function RiggedPixyActor({
 
     if (!reducedMotion) {
       if (inErrorBurst) {
-        // Clean robotic "Halt / Invalid Input" palm-stop signal
+        // Robotic "Halt / Recalibrate Input" palm-stop signal
         const wag = Math.sin(errorPhase * Math.PI * 6.0) * errorEnvelope;
         tUaR = { x: 0.12, y: 0.58 * errorEnvelope + 0.15, z: 0.22 };
         tFaR = { x: 0.15, y: 0.68 * errorEnvelope + 0.25, z: -0.92 * errorEnvelope + wag * 0.26 };
@@ -1036,27 +1170,408 @@ function RiggedPixyActor({
 
         tUaL = { x: 0.0, y: -0.22, z: -0.48 };
         tFaL = { x: 0.0, y: -0.38, z: 0.22 };
+      } else if (isShowingUp && showupPhase < 0.38) {
+        // Phase 1 of "Showing Up": Aerodynamic hover-glide stabilizer tuck as Pixy rises onto stage!
+        tUaL = { x: 0.18, y: -0.06, z: -0.42 };
+        tFaL = { x: 0.12, y: -0.22, z: 0.22 };
+        tHdL = { x: 0.0, y: -0.08, z: 0.06 };
+
+        tUaR = { x: 0.18, y: 0.06, z: 0.42 };
+        tFaR = { x: 0.12, y: 0.22, z: -0.22 };
+        tHdR = { x: 0.0, y: 0.08, z: -0.06 };
+      } else if (isCheckingIn) {
+        // 10-Second User Inactivity Check-In Choreography:
+        // Beat 1: Friendly "Hello? Still there?" wave right at the camera
+        // Beat 2: Inquisitive dual open-palm bot shrug ("Anybody home?")
+        // Beat 3: Helpful open-hand gesture toward the prompt on the left
+        if (checkinPhase < 0.46) {
+          const waveOsc = Math.sin(t * 8.4);
+          tUaR = { x: -0.20, y: 0.34, z: -0.12 };
+          tFaR = { x: -0.16, y: 0.34, z: -1.12 + waveOsc * 0.28 };
+          tHdR = { x: 0.0, y: 0.10, z: waveOsc * 0.24 };
+
+          tUaL = { x: 0.02, y: -0.20, z: -0.50 };
+          tFaL = { x: 0.04, y: -0.36, z: 0.20 };
+        } else if (checkinPhase < 0.80) {
+          const breathe = Math.sin(t * 4.2) * 0.05;
+          tUaL = { x: 0.10, y: -0.36, z: -0.26 + breathe };
+          tFaL = { x: 0.16, y: -0.46, z: 0.54 };
+          tHdL = { x: 0.20, y: -0.18, z: 0.18 };
+
+          tUaR = { x: 0.10, y: 0.36, z: 0.26 - breathe };
+          tFaR = { x: 0.16, y: 0.46, z: -0.54 };
+          tHdR = { x: 0.20, y: 0.18, z: -0.18 };
+        } else {
+          // Point cleanly toward the waiting input/options on the left
+          tUaR = { x: -0.12, y: 0.34, z: 0.16 };
+          tFaR = { x: -0.16, y: 0.28, z: -0.38 };
+          tHdR = { x: -0.14, y: 0.20, z: 0.08 };
+        }
       } else if (isHurray) {
-        // Mecha / Astro-Bot Twin Victory Fist-Pump!
-        const pump = Math.sin(t * 8.6);
-        tUaL = { x: -0.14, y: -0.22, z: 0.48 + pump * 0.12 };
-        tFaL = { x: -0.12, y: -0.28, z: 0.96 + pump * 0.18 };
+        // Executive Uplink Boost / Twin Victory Lift!
+        const pump = Math.sin(t * 7.8);
+        tUaL = { x: -0.14, y: -0.24, z: 0.42 + pump * 0.10 };
+        tFaL = { x: -0.12, y: -0.30, z: 0.90 + pump * 0.15 };
         tHdL = { x: 0.0, y: 0.0, z: 0.12 };
 
-        tUaR = { x: -0.14, y: 0.22, z: -0.48 - pump * 0.12 };
-        tFaR = { x: -0.12, y: 0.28, z: -0.96 - pump * 0.18 };
+        tUaR = { x: -0.14, y: 0.24, z: -0.42 - pump * 0.10 };
+        tFaR = { x: -0.12, y: 0.30, z: -0.90 - pump * 0.15 };
         tHdR = { x: 0.0, y: 0.0, z: -0.12 };
-      } else if (isHoverSpin) {
-        // Aerodynamic Hover-Jet Stabilizer Posture during 360° spin!
-        tUaL = { x: 0.22, y: 0.10, z: -0.36 };
-        tFaL = { x: 0.15, y: -0.22, z: 0.18 };
-        tHdL = { x: 0.0, y: 0.0, z: -0.12 };
+      } else if (mood === "thinking") {
+        // =========================================================================
+        // 6 IK-CALIBRATED CONTEXTUAL COMPUTING ACTIONS ("PIXY IS COMPUTING")
+        // Verified in Blender 5.2 + FK math for zero mesh clipping!
+        // =========================================================================
+        if (computingStyle === "chin_ponder") {
+          // 1) CHIN PONDER (Classic Thinking Pose):
+          //    Right hand/finger rests cleanly on Pixy's chin with subtle thoughtful finger-tap,
+          //    while left arm folds across lower chest!
+          const tapOsc = Math.sin(t * 5.2);
+          tUaR = { x: -0.12, y: 1.28, z: -0.45 };
+          tFaR = { x: 0.24, y: 0.51, z: -0.90 + tapOsc * 0.035 };
+          tHdR = { x: -0.26, y: 0.16, z: -0.22 + tapOsc * 0.07 };
 
-        tUaR = { x: 0.22, y: -0.10, z: 0.36 };
-        tFaR = { x: 0.15, y: 0.22, z: -0.18 };
-        tHdR = { x: 0.0, y: 0.0, z: 0.12 };
+          tUaL = { x: 0.29, y: -1.31, z: -0.46 };
+          tFaL = { x: 0.53, y: -0.85, z: 1.09 };
+          tHdL = { x: -0.14, y: -0.10, z: 0.14 };
+        } else if (computingStyle === "holo_wrist_scan") {
+          // 2) HOLO WRIST SCAN (System Telemetry / Diagnostics):
+          //    Left forearm held horizontally like a wrist console while right hand swipes & taps over it!
+          const swipe = Math.sin(t * 4.8);
+          const tap = Math.cos(t * 7.2);
+          tUaL = { x: 0.44, y: -1.23, z: -0.18 };
+          tFaL = { x: 0.21, y: -0.90, z: 1.01 };
+          tHdL = { x: -0.12, y: -0.08, z: 0.14 };
+
+          tUaR = { x: -0.35, y: 0.94 + swipe * 0.12, z: 0.19 };
+          tFaR = { x: 0.53, y: 0.93 + swipe * 0.14, z: -0.73 + tap * 0.06 };
+          tHdR = { x: -0.16 + tap * 0.08, y: 0.12, z: -0.16 };
+        } else if (computingStyle === "temple_eureka") {
+          // 3) TEMPLE EUREKA (Sharpening Next Question / Synthesizing Follow-Up):
+          //    Right hand raised beside cheek/temple with rhythmic analytical finger-taps!
+          const templeTap = Math.sin(t * 5.6);
+          tUaR = { x: -0.37, y: 0.98, z: -0.80 };
+          tFaR = { x: -0.10, y: 0.66, z: -0.62 + templeTap * 0.045 };
+          tHdR = { x: -0.06, y: 0.04, z: -0.14 + templeTap * 0.08 };
+
+          tUaL = { x: 0.14, y: -0.52, z: -0.44 };
+          tFaL = { x: 0.18, y: -0.56, z: 0.48 };
+          tHdL = { x: 0.04, y: -0.12, z: 0.10 };
+        } else if (computingStyle === "budget_abacus") {
+          // 4) BUDGET / TIMELINE ABACUS (Scope, Investment & Launch Velocity Calculation):
+          //    Both hands raised in front of chest alternating like precision balance scales!
+          const abacusOsc = Math.sin(t * 5.8) * 0.11;
+          tUaL = { x: 0.16, y: -0.56, z: -0.24 + abacusOsc };
+          tFaL = { x: 0.18, y: -0.76, z: 0.76 + abacusOsc * 0.7 };
+          tHdL = { x: 0.16, y: -0.14, z: 0.14 + abacusOsc * 0.5 };
+
+          tUaR = { x: 0.16, y: 0.56, z: 0.24 + abacusOsc };
+          tFaR = { x: 0.18, y: 0.76, z: -0.76 + abacusOsc * 0.7 };
+          tHdR = { x: 0.16, y: 0.14, z: -0.14 + abacusOsc * 0.5 };
+        } else if (computingStyle === "architect_draft") {
+          // 5) ARCHITECT DRAFT (System Architecture / Venture Blueprinting):
+          //    Right hand sketches 3 discrete mid-air system nodes while left hand anchors the lower holo-frame!
+          const nodeX = Math.round(Math.sin(t * 2.2) * 1.3) * 0.14;
+          const nodeY = Math.cos(t * 2.2) * 0.12;
+          tUaR = { x: -0.16, y: 0.52 - nodeX, z: -0.08 - nodeY };
+          tFaR = { x: -0.10, y: 0.48 - nodeX * 0.8, z: -0.84 - nodeY * 0.7 };
+          tHdR = { x: 0.10, y: 0.16, z: -0.16 };
+
+          tUaL = { x: 0.20, y: -0.78, z: -0.32 };
+          tFaL = { x: 0.24, y: -0.72, z: 0.74 };
+          tHdL = { x: 0.12, y: -0.14, z: 0.16 };
+        } else {
+          // 6) UPLINK ENCRYPT (Finalizing Lead Packet / Dispatching to Pixenox):
+          //    Both hands converge around Pixy's glowing chest emblem, pulsing as the brief encrypts!
+          const pulse = Math.sin(t * 5.4) * 0.06;
+          tUaL = { x: 0.30, y: -0.98, z: -0.26 };
+          tFaL = { x: 0.24, y: -0.84 + pulse, z: 0.92 };
+          tHdL = { x: 0.08, y: -0.14, z: 0.16 };
+
+          tUaR = { x: 0.30, y: 0.98, z: 0.26 };
+          tFaR = { x: 0.24, y: 0.84 - pulse, z: -0.92 };
+          tHdR = { x: 0.08, y: 0.14, z: -0.16 };
+        }
+      } else if (isBlueprinting) {
+        // Wide Dual-Arm System Architecture Blueprint Framing!
+        const spanOsc = Math.sin(t * 3.2) * 0.05;
+        tUaL = { x: 0.12, y: -0.30, z: -0.14 + spanOsc };
+        tFaL = { x: 0.16, y: -0.42, z: 0.56 };
+        tHdL = { x: 0.18, y: -0.16, z: 0.22 };
+
+        tUaR = { x: 0.12, y: 0.30, z: 0.14 - spanOsc };
+        tFaR = { x: 0.16, y: 0.42, z: -0.56 };
+        tHdR = { x: 0.18, y: 0.16, z: -0.22 };
+      } else if (isCalibrating) {
+        // Precision Two-Hand Scope / Timeline Balance Calibration!
+        const scaleOsc = Math.sin(t * 4.4) * 0.12;
+        tUaL = { x: 0.08, y: -0.40, z: -0.30 + scaleOsc };
+        tFaL = { x: 0.14, y: -0.60, z: 0.64 + scaleOsc * 0.5 };
+        tHdL = { x: 0.22, y: -0.18, z: 0.14 };
+
+        tUaR = { x: 0.08, y: 0.40, z: 0.30 + scaleOsc };
+        tFaR = { x: 0.14, y: 0.60, z: -0.64 + scaleOsc * 0.5 };
+        tHdR = { x: 0.22, y: 0.18, z: -0.14 };
+      } else if (isSynthesizing) {
+        // Dual-Forearm Holo-Core Matrix Synthesis!
+        const synthOsc = Math.cos(t * 4.8) * 0.10;
+        tUaL = { x: 0.10, y: -0.48, z: -0.26 };
+        tFaL = { x: 0.16, y: -0.74, z: 0.74 + synthOsc };
+        tHdL = { x: 0.18, y: -0.24, z: 0.20 };
+
+        tUaR = { x: 0.10, y: 0.48, z: 0.26 };
+        tFaR = { x: 0.16, y: 0.74, z: -0.74 + synthOsc };
+        tHdR = { x: 0.18, y: 0.24, z: -0.20 };
+      } else if (isAffirming) {
+        // Crisp Executive Spec-Locked Check Gesture!
+        tUaR = { x: -0.08, y: 0.44, z: 0.24 };
+        tFaR = { x: -0.08, y: 0.68, z: -0.78 };
+        tHdR = { x: 0.0, y: 0.18, z: -0.18 };
+
+        tUaL = { x: 0.0, y: -0.18, z: -0.52 };
+        tFaL = { x: 0.0, y: -0.34, z: 0.18 };
+      } else if (isWaving) {
+        // Precision AI-Bot Protocol Salute & Greeting Wave facing the user!
+        const waveOsc = Math.sin(t * 8.0);
+        tUaR = { x: -0.22, y: 0.26, z: -0.18 };
+        tFaR = { x: -0.18, y: 0.30, z: -1.16 + waveOsc * 0.28 };
+        tHdR = { x: 0.0, y: 0.08, z: waveOsc * 0.24 };
+
+        tUaL = { x: 0.0, y: -0.18, z: -0.52 };
+        tFaL = { x: 0.0, y: -0.34, z: 0.18 };
+      } else if (isWinking) {
+        tUaR = { x: -0.12, y: 0.38 * winkCurve + 0.16, z: 0.32 - 0.18 * winkCurve };
+        tFaR = { x: -0.10, y: 0.55 * winkCurve + 0.30, z: -0.68 * winkCurve - 0.14 };
+        tHdR = { x: 0.0, y: 0.14, z: -0.16 * winkCurve };
+
+        tUaL = { x: 0.0, y: -0.16, z: -0.54 };
+        tFaL = { x: 0.0, y: -0.32, z: 0.14 };
+      } else if (spPresence > 0.04) {
+        // =========================================================================
+        // 7 PROSODY-DRIVEN CONTEXTUAL SPEECH GESTURE STYLES (FACING THE USER!)
+        // Coupled live to syllable energy (`beat`) so Pixy talks WITH its hands!
+        // =========================================================================
+        const p = spPresence;
+        const beat = clamp(audioEnergy * 1.18 + vf.aa * 0.36, 0, 1);
+
+        if (speechStyle === "vision_frame" || isBlueprinting) {
+          // 1) VISION FRAME (AI Systems, Architecture, Engenox, GEO/AEO, Scale):
+          //    Both hands rise & sculpt a wide 3D architectural horizon in mid-air, expanding on stressed words!
+          const span = Math.sin(t * 2.5) * 0.14 + beat * 0.18;
+          const lift = Math.cos(t * 1.8) * 0.08 + beat * 0.12;
+
+          tUaL = {
+            x: 0.14 * p,
+            y: -0.15 + p * (-0.22 + span * 0.45),
+            z: -0.56 + p * (0.40 + lift),
+          };
+          tFaL = {
+            x: 0.18 * p,
+            y: -0.30 + p * (-0.18 + span * 0.55),
+            z: 0.12 + p * (0.52 + beat * 0.18),
+          };
+          tHdL = { x: 0.22 * p, y: -0.16 * p, z: (0.22 + beat * 0.14) * p };
+
+          tUaR = {
+            x: 0.14 * p,
+            y: 0.15 + p * (0.22 - span * 0.45),
+            z: 0.56 + p * (-0.40 - lift),
+          };
+          tFaR = {
+            x: 0.18 * p,
+            y: 0.30 + p * (0.18 - span * 0.55),
+            z: -0.12 + p * (-0.52 - beat * 0.18),
+          };
+          tHdR = { x: 0.22 * p, y: 0.16 * p, z: (-0.22 - beat * 0.14) * p };
+        } else if (speechStyle === "precision_weigh" || isCalibrating) {
+          // 2) PRECISION WEIGH (Budget, Scope, Investment, Launch Timeline):
+          //    Expressive two-hand alternating balance scale — weighing scope vs. velocity!
+          const weigh = Math.sin(t * 3.3);
+          const accent = beat * 0.16;
+
+          tUaL = {
+            x: 0.10 * p,
+            y: -0.15 + p * -0.30,
+            z: -0.56 + p * (0.28 + weigh * 0.16 + accent * 0.4),
+          };
+          tFaL = {
+            x: 0.16 * p,
+            y: -0.30 + p * -0.34,
+            z: 0.12 + p * (0.58 + weigh * 0.22 + accent),
+          };
+          tHdL = { x: 0.26 * p, y: -0.18 * p, z: (0.14 + weigh * 0.12) * p };
+
+          tUaR = {
+            x: 0.10 * p,
+            y: 0.15 + p * 0.30,
+            z: 0.56 + p * (-0.28 + weigh * 0.16 - accent * 0.4),
+          };
+          tFaR = {
+            x: 0.16 * p,
+            y: 0.30 + p * 0.34,
+            z: -0.12 + p * (-0.58 + weigh * 0.22 - accent),
+          };
+          tHdR = { x: 0.26 * p, y: 0.18 * p, z: (-0.14 + weigh * 0.12) * p };
+        } else if (speechStyle === "witty_aside") {
+          // 3) WITTY ASIDE (Sharp dry wit, skipping corporate fluff, punchy observations):
+          //    Charismatic right-hand keynote emphasis beat while left hand stays composed!
+          const cadence = Math.sin(t * 2.9);
+          tUaR = {
+            x: -0.14 * p,
+            y: 0.15 + p * (0.36 + cadence * 0.08),
+            z: 0.56 + p * (-0.36 - beat * 0.16),
+          };
+          tFaR = {
+            x: -0.16 * p,
+            y: 0.30 + p * (0.38 + cadence * 0.10),
+            z: -0.12 + p * (-0.68 - beat * 0.24 - Math.max(0, cadence) * 0.12),
+          };
+          tHdR = {
+            x: 0.12 * p,
+            y: (0.16 + beat * 0.12) * p,
+            z: (-0.18 - beat * 0.20) * p,
+          };
+
+          tUaL = {
+            x: 0.04 * p,
+            y: -0.15 + p * -0.10,
+            z: -0.56 + p * (0.08 + beat * 0.05),
+          };
+          tFaL = {
+            x: 0.06 * p,
+            y: -0.30 + p * -0.14,
+            z: 0.12 + p * (0.20 + beat * 0.08),
+          };
+        } else if (speechStyle === "insight_build" || isSynthesizing) {
+          // 4) INSIGHT BUILD (How We Operate, Culture, Dissecting Problems):
+          //    Progressive "connecting nodes / stacking layers" in front of core!
+          const stepLayer = Math.sin(t * 2.6);
+          const cross = Math.cos(t * 2.1);
+
+          tUaL = {
+            x: 0.12 * p,
+            y: -0.15 + p * (-0.34 - cross * 0.08),
+            z: -0.56 + p * (0.32 + stepLayer * 0.12 + beat * 0.10),
+          };
+          tFaL = {
+            x: 0.18 * p,
+            y: -0.30 + p * (-0.44 - cross * 0.10),
+            z: 0.12 + p * (0.64 - stepLayer * 0.16 + beat * 0.18),
+          };
+          tHdL = { x: 0.20 * p, y: -0.22 * p, z: (0.18 + beat * 0.14) * p };
+
+          tUaR = {
+            x: 0.12 * p,
+            y: 0.15 + p * (0.34 + cross * 0.08),
+            z: 0.56 + p * (-0.32 + stepLayer * 0.12 - beat * 0.10),
+          };
+          tFaR = {
+            x: 0.18 * p,
+            y: 0.30 + p * (0.44 + cross * 0.10),
+            z: -0.12 + p * (-0.64 - stepLayer * 0.16 - beat * 0.18),
+          };
+          tHdR = { x: 0.20 * p, y: 0.22 * p, z: (-0.18 - beat * 0.14) * p };
+        } else if (speechStyle === "curious_inquire") {
+          // 5) CURIOUS INQUIRE (Asking Name, Company/Role, or raw Project Idea):
+          //    Engaged alternating lead-hand -> open dual-palm "tell me everything" gesture toward user!
+          const phase = Math.sin(t * 2.2);
+          const dualOpen = clamp(0.5 + 0.5 * Math.cos(t * 1.7), 0.25, 1.0);
+
+          tUaR = {
+            x: 0.08 * p,
+            y: 0.15 + p * (0.30 + 0.10 * phase),
+            z: 0.56 + p * (-0.30 - beat * 0.15),
+          };
+          tFaR = {
+            x: 0.16 * p,
+            y: 0.30 + p * (0.28 + 0.12 * phase),
+            z: -0.12 + p * (-0.54 - beat * 0.22),
+          };
+          tHdR = { x: 0.24 * p, y: 0.18 * p, z: (-0.18 - beat * 0.16) * p };
+
+          tUaL = {
+            x: 0.08 * p * dualOpen,
+            y: -0.15 + p * dualOpen * (-0.28 + 0.08 * phase),
+            z: -0.56 + p * dualOpen * (0.28 + beat * 0.14),
+          };
+          tFaL = {
+            x: 0.16 * p * dualOpen,
+            y: -0.30 + p * dualOpen * (-0.26 + 0.10 * phase),
+            z: 0.12 + p * dualOpen * (0.50 + beat * 0.20),
+          };
+          tHdL = { x: 0.22 * p * dualOpen, y: -0.16 * p, z: (0.16 + beat * 0.14) * p };
+        } else if (speechStyle === "triumph_lock") {
+          // 6) TRIUMPH LOCK (Brief Locked In / Complete):
+          //    Confident core-to-user presentation with upbeat syllable energy!
+          const lift = Math.sin(t * 3.0) * 0.10 + beat * 0.18;
+          tUaL = { x: -0.06 * p, y: -0.15 + p * -0.26, z: -0.56 + p * (0.44 + lift) };
+          tFaL = { x: 0.10 * p, y: -0.30 + p * -0.28, z: 0.12 + p * (0.66 + lift) };
+          tHdL = { x: 0.16 * p, y: -0.14 * p, z: (0.20 + beat * 0.14) * p };
+
+          tUaR = { x: -0.06 * p, y: 0.15 + p * 0.26, z: 0.56 + p * (-0.44 - lift) };
+          tFaR = { x: 0.10 * p, y: 0.30 + p * 0.28, z: -0.12 + p * (-0.66 - lift) };
+          tHdR = { x: 0.16 * p, y: 0.14 * p, z: (-0.20 - beat * 0.14) * p };
+        } else {
+          // 7) GREET OPEN (Default warm studio host speech facing user):
+          const arcA = Math.sin(t * 2.1);
+          const arcB = Math.cos(t * 1.65 + 0.8);
+
+          tUaR = {
+            x: -0.08 * p,
+            y: 0.15 + p * (0.30 + 0.12 * arcA),
+            z: 0.56 + p * (-0.30 - beat * 0.16 - 0.10 * Math.max(0, arcA)),
+          };
+          tFaR = {
+            x: 0.10 * p,
+            y: 0.30 + p * (0.32 + 0.14 * arcB),
+            z: -0.12 + p * (-0.54 - beat * 0.22 - 0.14 * arcB),
+          };
+          tHdR = {
+            x: 0.18 * p,
+            y: 0.10 + p * (0.14 + 0.08 * arcA),
+            z: -0.05 + p * (-0.14 - beat * 0.14 + 0.12 * arcA),
+          };
+
+          tUaL = {
+            x: 0.08 * p,
+            y: -0.15 + p * (-0.28 + 0.10 * arcA),
+            z: -0.56 + p * (0.26 + beat * 0.14 + 0.10 * Math.max(0, -arcA)),
+          };
+          tFaL = {
+            x: 0.12 * p,
+            y: -0.30 + p * (-0.30 - 0.12 * arcB),
+            z: 0.12 + p * (0.50 + beat * 0.20 - 0.14 * arcA),
+          };
+          tHdL = {
+            x: 0.18 * p,
+            y: -0.10 + p * (-0.12 - 0.08 * arcB),
+            z: 0.05 + p * (0.14 + beat * 0.14 - 0.12 * arcB),
+          };
+        }
+      } else if (gazeMode === "input" || hoveredPillNDC || isInvitingInput) {
+        // WHILE USER IS GIVING INPUT / CHOOSING OPTIONS:
+        // Right as controls unlock (`isInvitingInput`), sweep left-side hand (`UpperArm_R`)
+        // open-palm toward the input/options ("after you!"), then hold an engaged input-watching stance!
+        if (isInvitingInput || hoveredPillNDC) {
+          const inviteArc = Math.sin(t * 3.2) * 0.06;
+          tUaR = { x: -0.10, y: 0.36, z: 0.16 + inviteArc };
+          tFaR = { x: -0.14, y: 0.30, z: -0.44 - inviteArc * 0.5 };
+          tHdR = { x: -0.14, y: 0.22, z: 0.10 };
+
+          tUaL = { x: 0.04, y: -0.20, z: -0.50 };
+          tFaL = { x: 0.06, y: -0.36, z: 0.20 };
+        } else {
+          // Engaged Active-Intake Stance turned toward the user's input
+          const listenBreath = Math.sin(t * 1.8) * 0.025;
+          tUaL = { x: 0.05, y: -0.24, z: -0.48 + listenBreath };
+          tFaL = { x: 0.08, y: -0.40, z: 0.26 };
+          tHdL = { x: 0.04, y: -0.12, z: 0.08 };
+
+          tUaR = { x: 0.02, y: 0.28, z: 0.42 - listenBreath };
+          tFaR = { x: 0.04, y: 0.42, z: -0.32 };
+          tHdR = { x: -0.04, y: 0.14, z: -0.06 };
+        }
       } else if (isVibing) {
-        // Crisp AI-Bot Dual Forearm Telemetry Sync Pulse!
         const pulse = Math.sin(t * 5.6);
         tUaL = { x: 0.08, y: -0.36, z: -0.34 + pulse * 0.14 };
         tFaL = { x: 0.0, y: -0.62, z: 0.68 - pulse * 0.22 };
@@ -1065,76 +1580,6 @@ function RiggedPixyActor({
         tUaR = { x: 0.08, y: 0.36, z: 0.34 + pulse * 0.14 };
         tFaR = { x: 0.0, y: 0.62, z: -0.68 - pulse * 0.22 };
         tHdR = { x: 0.0, y: 0.12, z: pulse * 0.18 };
-      } else if (isWaving) {
-        // Precision AI-Bot Salute & Friendly Greeting Wave!
-        const waveOsc = Math.sin(t * 8.2);
-        tUaR = { x: -0.22, y: 0.26, z: -0.18 };
-        tFaR = { x: -0.18, y: 0.30, z: -1.16 + waveOsc * 0.30 };
-        tHdR = { x: 0.0, y: 0.08, z: waveOsc * 0.26 };
-
-        tUaL = { x: 0.0, y: -0.18, z: -0.52 };
-        tFaL = { x: 0.0, y: -0.34, z: 0.18 };
-      } else if (isWinking) {
-        // Crisp Bot Affirmation Gesture (clean open-hand acknowledgement — ZERO hip sass!)
-        tUaR = { x: -0.12, y: 0.38 * winkCurve + 0.16, z: 0.32 - 0.18 * winkCurve };
-        tFaR = { x: -0.10, y: 0.55 * winkCurve + 0.30, z: -0.68 * winkCurve - 0.14 };
-        tHdR = { x: 0.0, y: 0.14, z: -0.16 * winkCurve };
-
-        tUaL = { x: 0.0, y: -0.16, z: -0.54 };
-        tFaL = { x: 0.0, y: -0.32, z: 0.14 };
-      } else if (mood === "thinking") {
-        // AI Bot Wrist-Holo Telemetry Check while scanning!
-        tUaR = { x: 0.08, y: 0.52, z: 0.34 };
-        tFaR = { x: 0.16, y: 0.82, z: -0.78 };
-        tHdR = { x: 0.25, y: 0.18, z: -0.15 };
-
-        tUaL = { x: 0.0, y: -0.18, z: -0.52 };
-        tFaL = { x: 0.0, y: -0.36, z: 0.18 };
-      } else if (hoveredPillNDC) {
-        // Holographic UI Presenter Gesture toward the hovered option pill on the left!
-        tUaL = { x: 0.22, y: -0.46, z: -0.26 };
-        tFaL = { x: 0.26, y: -0.56, z: 0.54 };
-        tHdL = { x: 0.22, y: -0.20, z: 0.18 };
-
-        tUaR = { x: 0.0, y: 0.16, z: 0.54 };
-        tFaR = { x: 0.0, y: 0.32, z: -0.14 };
-      } else if (spPresence > 0.05) {
-        // Articulated AI Presenter Speech Gestures (clean, confident, balanced!)
-        const arcA = Math.sin(t * 1.65);
-        const arcB = Math.cos(t * 1.25 + 0.9);
-        const p = spPresence;
-
-        tUaR = {
-          x: -0.12 * p,
-          y: 0.15 + p * (0.32 + 0.12 * arcA),
-          z: 0.56 + p * (-0.28 - 0.12 * Math.max(0, arcA)),
-        };
-        tFaR = {
-          x: -0.16 * p,
-          y: 0.30 + p * (0.38 + 0.14 * arcB),
-          z: -0.12 + p * (-0.56 - 0.18 * arcB),
-        };
-        tHdR = {
-          x: 0.0,
-          y: 0.10 + p * (0.12 + 0.08 * arcA),
-          z: -0.05 + p * (-0.14 + 0.16 * arcA),
-        };
-
-        tUaL = {
-          x: 0.12 * p,
-          y: -0.15 + p * (-0.30 + 0.10 * arcA),
-          z: -0.56 + p * (0.24 + 0.10 * Math.max(0, -arcA)),
-        };
-        tFaL = {
-          x: 0.16 * p,
-          y: -0.30 + p * (-0.34 - 0.12 * arcB),
-          z: 0.12 + p * (0.50 - 0.16 * arcA),
-        };
-        tHdL = {
-          x: 0.0,
-          y: -0.10 + p * (-0.10 - 0.08 * arcB),
-          z: 0.05 + p * (0.14 - 0.16 * arcB),
-        };
       } else {
         // Calm stabilized bot hover idle
         const hoverArm = Math.sin(t * 1.65) * 0.025;
@@ -1159,13 +1604,14 @@ function RiggedPixyActor({
       z: stepSpring1D(sp.z, tgt.z, stiff, damp, dt),
     });
 
-    const uaL = stepArm3(uaLSpring.current, tUaL, 64, 16);
-    const faL = stepArm3(faLSpring.current, tFaL, 81, 18);
-    const hdL = stepArm3(hdLSpring.current, tHdL, 100, 20);
+    // Snappier arm servo response so prosody hand beats land crisply on spoken words!
+    const uaL = stepArm3(uaLSpring.current, tUaL, 84, 18);
+    const faL = stepArm3(faLSpring.current, tFaL, 108, 20.5);
+    const hdL = stepArm3(hdLSpring.current, tHdL, 132, 22.5);
 
-    const uaR = stepArm3(uaRSpring.current, tUaR, 64, 16);
-    const faR = stepArm3(faRSpring.current, tFaR, 81, 18);
-    const hdR = stepArm3(hdRSpring.current, tHdR, 100, 20);
+    const uaR = stepArm3(uaRSpring.current, tUaR, 84, 18);
+    const faR = stepArm3(faRSpring.current, tFaR, 108, 20.5);
+    const hdR = stepArm3(hdRSpring.current, tHdR, 132, 22.5);
 
     applyParentSpaceDelta("UpperArm_L", uaL.x, uaL.y, uaL.z);
     applyCharSpaceChildDelta("Forearm_L", "UpperArm_L", faL.x, faL.y, faL.z);
@@ -1257,8 +1703,7 @@ function RiggedPixyActor({
       bl.blinkProgress < 0 &&
       t >= bl.nextBlinkAt &&
       !isSensorPerked &&
-      !isHoverHop &&
-      !isHoverSpin &&
+      !isCheckingIn &&
       !isWinking &&
       !inErrorBurst
     ) {
@@ -1286,7 +1731,7 @@ function RiggedPixyActor({
     const activeWinkMax = Math.max(wWinkL, wWinkR);
 
     const ls = lidSprings.current;
-    const tgtHappyCrescent = isSensorPerked || isHoverHop || isHoverSpin ? 1.0 : 0.0;
+    const tgtHappyCrescent = isSensorPerked ? 1.0 : 0.0;
     const wHappyCrescent = stepSpring1D(
       ls.happyCrescent,
       tgtHappyCrescent * (1 - activeWinkMax),
@@ -1341,13 +1786,15 @@ function RiggedPixyActor({
     );
     const wWide = stepSpring1D(
       ls.wide,
-      activeWinkMax > 0.2
-        ? 0.30 * activeWinkMax
-        : hoveredPillNDC
-          ? 0.28
-          : liveEmotion === "curious" && mood !== "thinking"
+      isCheckingIn
+        ? 0.34
+        : activeWinkMax > 0.2
+          ? 0.30 * activeWinkMax
+          : hoveredPillNDC
             ? 0.28
-            : 0,
+            : liveEmotion === "curious" && mood !== "thinking"
+              ? 0.28
+              : 0,
       125,
       22.4,
       dt
@@ -1562,22 +2009,27 @@ function RiggedPixyActor({
     <>
       <pointLight ref={rimLightRef} distance={9.0} decay={1.75} />
 
-      <group
-        ref={rootGroupRef}
-        position={[stageX, stageY, 0]}
-        scale={actorScale}
-        onPointerMove={handlePixyPointerMove}
-        onClick={handlePixyClick}
-        onPointerOver={() => {
-          isHoveringPixyRef.current = true;
-          document.body.style.cursor = "pointer";
-        }}
-        onPointerOut={() => {
-          isHoveringPixyRef.current = false;
-          document.body.style.cursor = "";
-        }}
-      >
+      <group ref={rootGroupRef} position={[stageX, stageY, 0]} scale={actorScale}>
         <primitive object={clonedScene} />
+
+        {/* Fast O(1) bounding-box hit proxy (`meshBounds`) so pointer events never CPU-skin 35k triangles! */}
+        <mesh
+          position={[0, 0.02, 0.04]}
+          material={hitProxyMat}
+          raycast={meshBounds}
+          onPointerMove={handlePixyPointerMove}
+          onClick={handlePixyClick}
+          onPointerOver={() => {
+            isHoveringPixyRef.current = true;
+            document.body.style.cursor = "pointer";
+          }}
+          onPointerOut={() => {
+            isHoveringPixyRef.current = false;
+            document.body.style.cursor = "";
+          }}
+        >
+          <boxGeometry args={[0.56, 0.92, 0.38]} />
+        </mesh>
       </group>
 
       <ContactShadows
@@ -1637,7 +2089,7 @@ export function PixyStudioStage(props: PixyStudioStageProps) {
   return (
     <div className="absolute inset-0 z-[2]">
       <Canvas
-        dpr={[2, 2]}
+        dpr={[1, 1.5]}
         camera={{ position: [0, 0.06, 5.35], fov: 36 }}
         gl={{
           alpha: true,

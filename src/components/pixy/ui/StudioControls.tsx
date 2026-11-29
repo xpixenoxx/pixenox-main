@@ -5,13 +5,20 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, Check, Copy, Volume2, VolumeX } from "lucide-react";
 
 export type PixyAutonomousGesture =
+  | "showup"
   | "wave"
   | "wink"
-  | "spin"
+  | "present_text"
+  | "invite_input"
+  | "blueprint_frame"
+  | "scope_calibrate"
+  | "data_synthesize"
+  | "affirm_lock"
+  | "uplink_boost"
+  | "checkin_ping"
   | "hurray"
   | "vibe"
-  | "nod"
-  | "tickle";
+  | "nod";
 
 /* ------------------------------------------------------------------ */
 /*  1. Sharp High-Contrast Option Pills + Pill-Hover Gaze Target      */
@@ -71,7 +78,7 @@ export function StudioOptionPills({
 }
 
 /* ------------------------------------------------------------------ */
-/*  2. Copy-Email Ghost Pill (hello@pixenox.com)                      */
+/*  2. Copy-Email Ghost Pill (connect@pixenox.com)                      */
 /* ------------------------------------------------------------------ */
 
 export function CopyEmailGhostPill({ onCopySfx }: { onCopySfx?: () => void }) {
@@ -79,10 +86,10 @@ export function CopyEmailGhostPill({ onCopySfx }: { onCopySfx?: () => void }) {
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText("hello@pixenox.com");
+      await navigator.clipboard.writeText("connect@pixenox.com");
     } catch {
       const el = document.createElement("textarea");
-      el.value = "hello@pixenox.com";
+      el.value = "connect@pixenox.com";
       document.body.appendChild(el);
       el.select();
       document.execCommand("copy");
@@ -98,13 +105,13 @@ export function CopyEmailGhostPill({ onCopySfx }: { onCopySfx?: () => void }) {
       type="button"
       onClick={handleCopy}
       className="pixy-ghost-email-pill group"
-      aria-label="Copy hello@pixenox.com to clipboard"
+      aria-label="Copy connect@pixenox.com to clipboard"
     >
       <span className="text-white/65 group-hover:text-black/70 transition-none">
         {copied ? "Copied" : "Contact"}
       </span>
       <span className="font-medium underline decoration-white/40 underline-offset-4 group-hover:decoration-black/50 transition-none">
-        hello@pixenox.com
+        connect@pixenox.com
       </span>
       {copied ? (
         <Check size={13} strokeWidth={2.5} className="shrink-0" />

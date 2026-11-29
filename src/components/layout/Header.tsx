@@ -117,7 +117,7 @@ export default function Header({ initialBrand, initialNav }: HeaderProps) {
         transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
       >
         <div className="am-header__container" style={isMobile ? { padding: '0 22.56px' } : { padding: '0 51.424px' }}>
-          
+
           {/* Logo */}
           <Link href="/" className="am-brand">
             {brand?.logo_url && (
@@ -166,8 +166,8 @@ export default function Header({ initialBrand, initialNav }: HeaderProps) {
                 <span className="am-cta-icon-wrapper"><ArrowUpRight size={16} strokeWidth={2.5} /></span>
               </Link>
             ))}
-            <button 
-              className="am-hamburger" 
+            <button
+              className="am-hamburger"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
               aria-expanded={mobileOpen}
@@ -196,8 +196,8 @@ export default function Header({ initialBrand, initialNav }: HeaderProps) {
             transition={{ duration: 0.3 }}
           >
             <div className="mobile-drawer-inner">
-              <button 
-                onClick={() => setMobileOpen(false)} 
+              <button
+                onClick={() => setMobileOpen(false)}
                 className="mobile-close"
                 aria-label="Close navigation menu"
               >

@@ -88,10 +88,18 @@ export async function POST(request: NextRequest) {
 
   if (!result) {
     // Groq unavailable, rate-limited, or returned something unusable — the
-    // conversation must still be able to continue.
+    // conversation must still be able to continue with full Pixy charm.
+    const fallbackTone =
+      step === "intro"
+        ? "welcoming"
+        : step === "complete"
+          ? "hurray"
+          : step === "budget"
+            ? "sassy"
+            : "flirty";
     return NextResponse.json({
       messages: fallbackMessage,
-      tone: "neutral",
+      tone: fallbackTone,
       step,
       component: config.component,
       source: "fallback",

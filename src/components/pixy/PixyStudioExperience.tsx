@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BUDGET_OPTIONS,
+  getInactivityCheckinLine,
   LAUNCH_OPTIONS,
   MAIN_SEQUENCE,
   SERVICE_OPTIONS,
@@ -17,7 +18,13 @@ import {
   FormData,
   StepId,
 } from "@/lib/pixy/types";
-import type { PixyEmotion, PixyGazeMode, PixyReactiveMood } from "./scene/springMath";
+import type {
+  PixyComputingStyle,
+  PixyEmotion,
+  PixyGazeMode,
+  PixyReactiveMood,
+  PixySpeechGestureStyle,
+} from "./scene/springMath";
 import type { PixyTouchZone } from "./scene/PixyStudioStage";
 import { SpeechPlaybackHandle, usePixyAudio } from "./audio/usePixyAudio";
 import { DialogueStack } from "./ui/DialogueStack";
@@ -40,7 +47,6 @@ const PixyStudioStage = dynamic(
     import("./scene/PixyStudioStage")
       .then((m) => m.PixyStudioStage)
       .catch(() =>
-        // Retry once cleanly if Turbopack HMR invalidated a stale chunk (<script> Event rejection)
         import("./scene/PixyStudioStage").then((m) => m.PixyStudioStage)
       ),
   { ssr: false }
@@ -59,135 +65,180 @@ const STUDIO_COMPLETE_OPTIONS = [
   "Start again",
 ];
 
+/** Steps where Pixy actively waits for the visitor's answer (typing or clicking) */
+const INTERACTIVE_WAIT_STEPS = new Set<StepId>([
+  "intro",
+  "name",
+  "services",
+  "company",
+  "budget",
+  "launch",
+  "project",
+  "email",
+]);
+
+const INACTIVITY_CHECKIN_DELAY_MS = 10_000;
+const FOLLOWUP_SILENT_WAVE_DELAY_MS = 15_000;
+
 /**
- * Rich conversational cue detectors that pair Groq's `tone` + `step` + sentence phrasing
- * to drive Pixy's full 3D AI-bot optics, expressions, AND autonomous robotic choreography!
+ * Semantic cue detectors matching spoken meaning to Pixy's face-to-user
+ * prosody hand-gesture style (`speechStyle`) and accent gestures!
  */
-const WELCOMING_CUE_RE =
-  /\b(hey|hello|welcome|systems online|connection established|signal locked|glad|nice to meet|pleasure to meet|good to have|standing by|pixy online|hi there)\b/i;
-const WITTY_CUE_RE =
-  /\b(smart move|smart pick|skip the formalities|skipped the brochure|zero small talk|plot twist|direct|peak performance|calibrated|restless at idle|builder energy|subroutine|between us|bold|sharp|impressive|locked|clever)\b/i;
+const ARCHITECTURE_CUE_RE =
+  /\b(architecture|multi-agent|infrastructure|engenox|geo|aeo|autonomous|platform|production-grade|operating system|moat|backbone|arena|scale)\b/i;
+const CALIBRATE_CUE_RE =
+  /\b(budget|investment|scope|calibrate|timeline|cadence|launch|ballpark|velocity|window|horsepower)\b/i;
+const INSIGHT_CUE_RE =
+  /\b(problem statement|bottleneck|dissecting|ownership|senior builders|bureaucracy|deterministic|compound|unool)\b/i;
+const INQUIRE_CUE_RE =
+  /\b(what should i call|who am i|which company|what's your role|what role|what are we building|what's the core|where should we|which door|what ambitious)\b/i;
 const HURRAY_CUE_RE =
-  /\b(locked in|routed to|extraordinary|boom|99\.9%|340%|12x|sub-100ms|celebrat|safely locked|we're in|let's go|ship|production-grade)\b/i;
-const JOY_CUE_RE =
-  /\b(energized|high-impact|velocity|amazing|awesome|perfect|excited|favorite|transform|energy|brilliant|momentum|trajectory|thrilled)\b/i;
-const SASSY_CUE_RE =
-  /\b(budget|investment|invoice|formalities|scope|calibrate scope|no pressure|surprise me|almost never)\b/i;
-const CURIOUS_CUE_RE =
-  /\b(curious|curiosity|listening|telemetry|what's the big|what are we building|what are we engineering|tell me|breakdown|architecture|ambitious|how|what kind)\b/i;
+  /\b(locked in|encrypted|routed|boom|celebrat|safely locked|we're in)\b/i;
+const WITTY_CUE_RE =
+  /\b(hello there|stranger|good looking|charmer|heartthrob|flirt|blush|favorite|attention|bold|attractive|dangerously|first date|between us|catnip|missed connections|officially a thing|chemistry|trouble|shy|vip|smooth move|slow burn|tempted|taxes|zero fluff|real talk)\b/i;
 
 function resolveSentencePerformance(
   step: StepId,
   sentenceIndex: number,
   totalSentences: number,
   sentenceText: string,
-  turnTone: string
-): { emotion: PixyEmotion; gesture: PixyAutonomousGesture | null } {
+  turnTone: string,
+  isCheckinTurn: boolean
+): {
+  emotion: PixyEmotion;
+  speechStyle: PixySpeechGestureStyle;
+  gesture: PixyAutonomousGesture | null;
+} {
+  if (isCheckinTurn) {
+    return {
+      emotion: "curious",
+      speechStyle: "curious_inquire",
+      gesture: "checkin_ping",
+    };
+  }
+
   const isFirst = sentenceIndex === 0;
   const isLast = sentenceIndex === totalSentences - 1;
 
-  // 1) INTRO: Precision Bot Salute Wave on opening sentence -> Crisp Optic-Shutter Wink on closing invite!
+  // 1) INTRO: Beat 1 greets & introduces Pixy with a warm wave; Beat 2 lands a crunchy, flirty wink + hook!
   if (step === "intro") {
     if (isFirst) {
       return {
         emotion: "welcoming",
+        speechStyle: "greet_open",
         gesture: "wave",
       };
     }
-    if (isLast) {
-      return { emotion: "flirty", gesture: "wink" };
-    }
-    return { emotion: "joy", gesture: null };
-  }
-
-  // 2) COMPLETE & CAREERS_REDIRECT: Mecha Victory Fist-Pump -> 360° Anti-Gravity Hover-Spin -> Telemetry Vibe!
-  if (step === "complete" || step === "careers_redirect") {
-    if (sentenceIndex === 0) {
-      return { emotion: "hurray", gesture: "hurray" };
-    }
-    if (sentenceIndex === 1) {
-      return { emotion: "spin", gesture: "spin" };
-    }
-    return { emotion: "joy", gesture: "vibe" };
-  }
-
-  // 3) BUDGET: Analytical cocked-brow squint & dry wit!
-  if (step === "budget") {
-    return {
-      emotion: isLast && WITTY_CUE_RE.test(sentenceText) ? "flirty" : "sassy",
-      gesture: isLast && WITTY_CUE_RE.test(sentenceText) ? "wink" : null,
-    };
-  }
-
-  // 4) Strong sentence-level keyword cues (highest specificity per spoken line!)
-  if (HURRAY_CUE_RE.test(sentenceText)) {
-    return {
-      emotion: "hurray",
-      gesture: isFirst ? "hurray" : "spin",
-    };
-  }
-  if (SASSY_CUE_RE.test(sentenceText)) {
-    return {
-      emotion: "sassy",
-      gesture: WITTY_CUE_RE.test(sentenceText) ? "wink" : null,
-    };
-  }
-  if (WITTY_CUE_RE.test(sentenceText)) {
     return {
       emotion: "flirty",
+      speechStyle: "witty_aside",
       gesture: "wink",
     };
   }
-  if (WELCOMING_CUE_RE.test(sentenceText)) {
+
+  // 2) COMPLETE & CAREERS_REDIRECT: Uplink Triumph -> Flirty Send-Off!
+  if (step === "complete" || step === "careers_redirect") {
+    if (sentenceIndex === 0) {
+      return {
+        emotion: "hurray",
+        speechStyle: "triumph_lock",
+        gesture: "uplink_boost",
+      };
+    }
     return {
-      emotion: "welcoming",
-      gesture: isFirst ? "wave" : null,
+      emotion: "flirty",
+      speechStyle: "greet_open",
+      gesture: sentenceIndex === 1 ? "wink" : null,
     };
   }
-  if (JOY_CUE_RE.test(sentenceText)) {
+
+  // 3) EXPLORE & CULTURE: Flirty Opener -> Vision Framing & Insight Building!
+  if (step === "explore" || step === "culture") {
+    if (sentenceIndex === 0) {
+      return {
+        emotion: "flirty",
+        speechStyle: "witty_aside",
+        gesture: "wink",
+      };
+    }
+    if (sentenceIndex === 1) {
+      return {
+        emotion: "joy",
+        speechStyle: "vision_frame",
+        gesture: null,
+      };
+    }
     return {
-      emotion: "joy",
-      gesture: isFirst && (step === "launch" || step === "name") ? "vibe" : null,
-    };
-  }
-  if (CURIOUS_CUE_RE.test(sentenceText) && isLast) {
-    return {
-      emotion: "curious",
+      emotion: isLast && step === "culture" ? "flirty" : "welcoming",
+      speechStyle: isLast && step === "culture" ? "curious_inquire" : "insight_build",
       gesture: null,
     };
   }
 
-  // 5) Step & Groq turn-tone fallbacks so EVERY step has vivid AI-bot life!
-  if (turnTone === "hurray" || turnTone === "celebratory") {
-    return isFirst
-      ? { emotion: "hurray", gesture: "hurray" }
-      : { emotion: "spin", gesture: "spin" };
-  }
-  if (turnTone === "witty" || turnTone === "flirty" || turnTone === "playful") {
-    if (step === "email" || isLast) {
-      return { emotion: "flirty", gesture: "wink" };
-    }
-    return { emotion: "joy", gesture: null };
-  }
-  if (turnTone === "welcoming" || turnTone === "warm") {
-    return { emotion: "welcoming", gesture: isFirst && step === "services" ? "wave" : null };
-  }
-  if (turnTone === "joy" || turnTone === "encouraging") {
+  // 4) Sentence-specific semantic & flirty hand-gesture choreography while speaking directly to user!
+  if (HURRAY_CUE_RE.test(sentenceText)) {
     return {
-      emotion: "joy",
-      gesture: isFirst && (step === "launch" || step === "project" || step === "culture") ? "vibe" : null,
+      emotion: "hurray",
+      speechStyle: "triumph_lock",
+      gesture: isFirst ? "uplink_boost" : null,
     };
   }
-  if (turnTone === "sassy") {
-    return { emotion: "sassy", gesture: null };
+  if (WITTY_CUE_RE.test(sentenceText)) {
+    return {
+      emotion: step === "budget" ? "sassy" : "flirty",
+      speechStyle: isLast ? "curious_inquire" : "witty_aside",
+      gesture: isFirst ? "wink" : null,
+    };
   }
-  if (turnTone === "curious" || step === "project" || step === "explore") {
-    return { emotion: "curious", gesture: null };
+  if (CALIBRATE_CUE_RE.test(sentenceText) || step === "budget" || step === "launch") {
+    return {
+      emotion: step === "budget" ? "sassy" : "flirty",
+      speechStyle: "precision_weigh",
+      gesture: isFirst && step === "budget" ? "wink" : null,
+    };
   }
-  if (step === "email") {
-    return { emotion: "flirty", gesture: "wink" };
+  if (ARCHITECTURE_CUE_RE.test(sentenceText)) {
+    return {
+      emotion: turnTone === "flirty" ? "flirty" : "joy",
+      speechStyle: "vision_frame",
+      gesture: null,
+    };
   }
-  return { emotion: "welcoming", gesture: null };
+  if (INSIGHT_CUE_RE.test(sentenceText)) {
+    return {
+      emotion: "curious",
+      speechStyle: "insight_build",
+      gesture: null,
+    };
+  }
+  if (INQUIRE_CUE_RE.test(sentenceText) || isLast) {
+    return {
+      emotion:
+        step === "name" || step === "email" || turnTone === "flirty" || turnTone === "witty"
+          ? "flirty"
+          : step === "project"
+            ? "curious"
+            : "welcoming",
+      speechStyle: "curious_inquire",
+      gesture: null,
+    };
+  }
+
+  // 5) Step & Groq tone fallbacks so every spoken line has expressive, flirty hand motion!
+  if (turnTone === "flirty" || turnTone === "sassy" || turnTone === "witty") {
+    return {
+      emotion: turnTone === "sassy" ? "sassy" : "flirty",
+      speechStyle: "witty_aside",
+      gesture: isFirst ? "wink" : null,
+    };
+  }
+  if (turnTone === "curious" || step === "project" || step === "company") {
+    return { emotion: "flirty", speechStyle: "insight_build", gesture: null };
+  }
+  if (step === "services") {
+    return { emotion: "flirty", speechStyle: "vision_frame", gesture: null };
+  }
+  return { emotion: "welcoming", speechStyle: "greet_open", gesture: null };
 }
 
 interface HistorySnapshot {
@@ -225,6 +276,7 @@ export function PixyStudioExperience() {
   const [messages, setMessages] = useState<string[]>([]);
   const [turnTone, setTurnTone] = useState<string>("welcoming");
   const [sentenceEmotion, setSentenceEmotion] = useState<PixyEmotion>("welcoming");
+  const [speechStyle, setSpeechStyle] = useState<PixySpeechGestureStyle>("greet_open");
   const [msgIndex, setMsgIndex] = useState(0);
   const [previousLine, setPreviousLine] = useState<string | null>(null);
   const [playbackHandle, setPlaybackHandle] = useState<SpeechPlaybackHandle | null>(null);
@@ -232,7 +284,11 @@ export function PixyStudioExperience() {
   const [isAudioDone, setIsAudioDone] = useState(false);
   const [isThinking, setIsThinking] = useState(true);
 
-  // Interactive Gaze & Autonomous Gesture State (zero clutter buttons!)
+  /** Keeps input/options mounted once unlocked for the current step (even during 10s check-in!) */
+  const [stepControlsUnlocked, setStepControlsUnlocked] = useState(false);
+  const [isCheckinTurn, setIsCheckinTurn] = useState(false);
+  const [checkinGazeActive, setCheckinGazeActive] = useState(false);
+
   const [inputFocused, setInputFocused] = useState(false);
   const [inputTargetNDC, setInputTargetNDC] = useState<InputFocusNDC | null>(null);
   const [hoveredPillNDC, setHoveredPillNDC] = useState<{ x: number; y: number } | null>(null);
@@ -251,7 +307,13 @@ export function PixyStudioExperience() {
   const requestVersionRef = useRef(0);
   const recentResponsesRef = useRef<string[]>([]);
   const errorMoodTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const checkinGazeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const keystrokeCountRef = useRef(0);
+
+  /** Bumped on every user typing/clicking action to reset the 10-second inactivity timer */
+  const [userActivityTick, setUserActivityTick] = useState(0);
+  const hasSpokenCheckinForStepRef = useRef(false);
+  const isCheckinSpeakingRef = useRef(false);
 
   useEffect(() => {
     const prevHtmlOverflow = document.documentElement.style.overflow;
@@ -261,6 +323,8 @@ export function PixyStudioExperience() {
     return () => {
       document.documentElement.style.overflow = prevHtmlOverflow;
       document.body.style.overflow = prevBodyOverflow;
+      if (errorMoodTimerRef.current) clearTimeout(errorMoodTimerRef.current);
+      if (checkinGazeTimerRef.current) clearTimeout(checkinGazeTimerRef.current);
     };
   }, []);
 
@@ -268,34 +332,139 @@ export function PixyStudioExperience() {
     setGestureEvent((prev) => ({ id: (prev?.id ?? 0) + 1, kind }));
   }, []);
 
+  // Track global typing or clicking to reset the 10-second inactivity check-in timer cleanly
+  const registerUserAnswerActivity = useCallback(
+    (interruptCheckinSpeech = false) => {
+      setUserActivityTick((n) => n + 1);
+      setCheckinGazeActive(false);
+      if (checkinGazeTimerRef.current) {
+        clearTimeout(checkinGazeTimerRef.current);
+        checkinGazeTimerRef.current = null;
+      }
+      if (interruptCheckinSpeech && isCheckinSpeakingRef.current) {
+        isCheckinSpeakingRef.current = false;
+        stopSpeech();
+        setIsTypingDone(true);
+        setIsAudioDone(true);
+      }
+    },
+    [stopSpeech]
+  );
+
+  useEffect(() => {
+    const onKeyDown = () => registerUserAnswerActivity(true);
+    const onPointerDown = () => registerUserAnswerActivity(false);
+    window.addEventListener("keydown", onKeyDown, { passive: true });
+    window.addEventListener("pointerdown", onPointerDown, { passive: true });
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [registerUserAnswerActivity]);
+
   const handlePixyTouchZone = useCallback(
     (zone: PixyTouchZone) => {
       unlockAudio(false);
+      registerUserAnswerActivity(false);
       if (zone === "crown_pet") {
-        playSfx("purr");
+        playSfx("scan");
       } else if (zone === "face_boop") {
         playSfx("wink");
       } else if (zone === "belly_tickle") {
-        playSfx("spin");
+        playSfx("scan");
       }
     },
-    [playSfx, unlockAudio]
+    [playSfx, registerUserAnswerActivity, unlockAudio]
   );
 
   const handleUserKeystroke = useCallback(() => {
+    registerUserAnswerActivity(true);
     keystrokeCountRef.current += 1;
-    if (keystrokeCountRef.current % 9 === 0) {
+    if (keystrokeCountRef.current % 8 === 0) {
       setTypingNodId((n) => n + 1);
     }
-  }, []);
+  }, [registerUserAnswerActivity]);
 
   const activeLine = messages[msgIndex] ?? "";
-  const isSequenceReadyForControls =
+  const rawSequenceFinished =
     !isThinking &&
     messages.length > 0 &&
     msgIndex === messages.length - 1 &&
     isTypingDone &&
     isAudioDone;
+
+  // Unlock controls ONCE Pixy finishes speaking, and immediately gesture + turn towards the user's input!
+  useEffect(() => {
+    if (rawSequenceFinished && !stepControlsUnlocked) {
+      setStepControlsUnlocked(true);
+      if (INTERACTIVE_WAIT_STEPS.has(step)) {
+        fireGesture("invite_input");
+        prefetchLine(getInactivityCheckinLine(step));
+      }
+    }
+  }, [rawSequenceFinished, stepControlsUnlocked, step, fireGesture, prefetchLine]);
+
+  const isSequenceReadyForControls = !isThinking && (stepControlsUnlocked || rawSequenceFinished);
+
+  /**
+   * 10-SECOND USER INACTIVITY WATCHDOG (preserved 100% intact!):
+   * If Pixy has finished asking for input on an interactive step and the visitor hasn't typed
+   * or clicked for ~10 seconds, Pixy turns squarely to the visitor, waves/shrugs curiously,
+   * and asks whether they are still there!
+   */
+  useEffect(() => {
+    if (
+      !stepControlsUnlocked ||
+      isThinking ||
+      !isTypingDone ||
+      !isAudioDone ||
+      !INTERACTIVE_WAIT_STEPS.has(step)
+    ) {
+      return;
+    }
+
+    const delayMs = hasSpokenCheckinForStepRef.current
+      ? FOLLOWUP_SILENT_WAVE_DELAY_MS
+      : INACTIVITY_CHECKIN_DELAY_MS;
+
+    const timer = setTimeout(() => {
+      playSfx("ping");
+      fireGesture("checkin_ping");
+      setCheckinGazeActive(true);
+      if (checkinGazeTimerRef.current) clearTimeout(checkinGazeTimerRef.current);
+      checkinGazeTimerRef.current = setTimeout(() => {
+        setCheckinGazeActive(false);
+      }, 3450);
+
+      if (!hasSpokenCheckinForStepRef.current) {
+        hasSpokenCheckinForStepRef.current = true;
+        isCheckinSpeakingRef.current = true;
+        const nudgeLine = getInactivityCheckinLine(step);
+        const currentDisplayed = messages[msgIndex] || messages[messages.length - 1] || null;
+        if (currentDisplayed) {
+          setPreviousLine(currentDisplayed);
+        }
+        setIsCheckinTurn(true);
+        setMessages([nudgeLine]);
+        setMsgIndex(0);
+      } else {
+        setUserActivityTick((n) => n + 1);
+      }
+    }, delayMs);
+
+    return () => clearTimeout(timer);
+  }, [
+    stepControlsUnlocked,
+    isThinking,
+    isTypingDone,
+    isAudioDone,
+    step,
+    userActivityTick,
+    messages,
+    msgIndex,
+    fireGesture,
+    playSfx,
+  ]);
 
   const triggerValidationError = useCallback(
     (msg: string) => {
@@ -319,8 +488,11 @@ export function PixyStudioExperience() {
     (focused: boolean, ndc: InputFocusNDC | null) => {
       setInputFocused(focused);
       setInputTargetNDC(ndc);
+      if (focused) {
+        registerUserAnswerActivity(false);
+      }
     },
-    []
+    [registerUserAnswerActivity]
   );
 
   // Fetch initial dynamic AI-bot greeting from Groq ONCE cleanly
@@ -328,8 +500,8 @@ export function PixyStudioExperience() {
     let cancelled = false;
     const version = ++requestVersionRef.current;
     const fallbackIntro = [
-      "Systems online — I'm Pixy, Pixenox's autonomous studio bot.",
-      "Tell me what ambitious system we're engineering today.",
+      "Well hello there — I'm Pixy, the autonomous AI charmer running Pixenox's studio.",
+      "Skip the boring contact forms and flirt with some real engineering instead — what are we building today?",
     ];
 
     (async () => {
@@ -352,15 +524,17 @@ export function PixyStudioExperience() {
             : fallbackIntro;
 
         recentResponsesRef.current = [introLines.join(" ")];
-        setTurnTone(typeof data.tone === "string" ? data.tone : "playful");
+        setTurnTone(typeof data.tone === "string" ? data.tone : "welcoming");
         setPreviousLine(null);
+        setIsCheckinTurn(false);
         setMessages(introLines);
         setMsgIndex(0);
         setIsThinking(false);
       } catch {
         if (cancelled || requestVersionRef.current !== version) return;
-        setTurnTone("playful");
+        setTurnTone("welcoming");
         setPreviousLine(null);
+        setIsCheckinTurn(false);
         setMessages(fallbackIntro);
         setMsgIndex(0);
         setIsThinking(false);
@@ -372,7 +546,7 @@ export function PixyStudioExperience() {
     };
   }, []);
 
-  // Prepare & start Kokoro speech AND drive Pixy's contextual facial emotion + autonomous gesture!
+  // Prepare & start Kokoro speech AND drive Pixy's contextual facial emotion + prosody hand style!
   useEffect(() => {
     if (isThinking || !activeLine) {
       setPlaybackHandle(null);
@@ -390,16 +564,17 @@ export function PixyStudioExperience() {
       msgIndex,
       messages.length,
       activeLine,
-      turnTone
+      turnTone,
+      isCheckinTurn
     );
     setSentenceEmotion(perf.emotion);
+    setSpeechStyle(perf.speechStyle);
 
     speakLine(activeLine).then((handle) => {
       if (cancelled) return;
       setPlaybackHandle(handle);
 
       if (perf.gesture === "wink") {
-        // Land the flirty wink ~35% into the spoken line while the flirty smirk & cocked brow are already active!
         const delayMs =
           handle.mode === "audio" && handle.duration > 0.6
             ? Math.min(1100, handle.duration * 350)
@@ -410,9 +585,10 @@ export function PixyStudioExperience() {
             fireGesture("wink");
           }
         }, delayMs);
-      } else if (perf.gesture) {
-        if (perf.gesture === "hurray") playSfx("delight");
-        else if (perf.gesture === "spin") playSfx("spin");
+      } else if (perf.gesture && perf.gesture !== "checkin_ping") {
+        if (perf.gesture === "hurray" || perf.gesture === "uplink_boost") {
+          playSfx("delight");
+        }
         fireGesture(perf.gesture);
       }
 
@@ -422,6 +598,7 @@ export function PixyStudioExperience() {
 
       handle.done.then(() => {
         if (!cancelled) {
+          isCheckinSpeakingRef.current = false;
           setIsAudioDone(true);
         }
       });
@@ -438,6 +615,7 @@ export function PixyStudioExperience() {
     isThinking,
     step,
     turnTone,
+    isCheckinTurn,
     speakLine,
     prefetchLine,
     fireGesture,
@@ -452,6 +630,9 @@ export function PixyStudioExperience() {
     if (msgIndex < messages.length - 1) {
       const promoteTimer = setTimeout(() => {
         setPreviousLine(messages[msgIndex]);
+        setPlaybackHandle(null);
+        setIsTypingDone(false);
+        setIsAudioDone(false);
         setMsgIndex((prev) => prev + 1);
       }, 220);
       return () => clearTimeout(promoteTimer);
@@ -472,7 +653,7 @@ export function PixyStudioExperience() {
       nextStep: StepId,
       nextFormData: FormData,
       userInput?: string,
-      options?: { skipHistory?: boolean; nextFlowMode?: "project" | "hello" }
+      options?: { skipHistory?: boolean; nextFlowMode?: "project" | "hello"; replayShowup?: boolean }
     ) => {
       unlockAudio(false);
       stopSpeech();
@@ -481,7 +662,12 @@ export function PixyStudioExperience() {
       setInputFocused(false);
       setInputTargetNDC(null);
       setPlaybackHandle(null);
-      fireGesture("nod");
+      setStepControlsUnlocked(false);
+      setIsCheckinTurn(false);
+      setCheckinGazeActive(false);
+      hasSpokenCheckinForStepRef.current = false;
+      isCheckinSpeakingRef.current = false;
+      fireGesture(options?.replayShowup ? "showup" : "affirm_lock");
 
       if (options?.nextFlowMode) setFlowMode(options.nextFlowMode);
 
@@ -541,7 +727,8 @@ export function PixyStudioExperience() {
           playSfx("delight");
         }
 
-        setTurnTone(typeof data.tone === "string" ? data.tone : "playful");
+        setTurnTone(typeof data.tone === "string" ? data.tone : "witty");
+        setIsCheckinTurn(false);
         setMessages(nextLines);
         setMsgIndex(0);
         setIsThinking(false);
@@ -552,7 +739,8 @@ export function PixyStudioExperience() {
         if (nextStep === "complete") {
           playSfx("delight");
         }
-        setTurnTone("playful");
+        setTurnTone("witty");
+        setIsCheckinTurn(false);
         setMessages(fallbackLines);
         setMsgIndex(0);
         setIsThinking(false);
@@ -580,6 +768,10 @@ export function PixyStudioExperience() {
     stopSpeech();
     clearValidationError();
     setHoveredPillNDC(null);
+    setCheckinGazeActive(false);
+    setIsCheckinTurn(false);
+    hasSpokenCheckinForStepRef.current = false;
+    isCheckinSpeakingRef.current = false;
     requestVersionRef.current += 1;
 
     const snap = historyRef.current.pop();
@@ -595,8 +787,10 @@ export function PixyStudioExperience() {
     setPreviousLine(
       lastIdx > 0 ? snap.messages[lastIdx - 1] : snap.previousLine
     );
+    setStepControlsUnlocked(true);
     setIsThinking(false);
-  }, [clearValidationError, playSfx, stopSpeech]);
+    fireGesture("invite_input");
+  }, [clearValidationError, fireGesture, playSfx, stopSpeech]);
 
   const submitLeadAndComplete = useCallback(
     async (email: string, phone: string) => {
@@ -631,46 +825,108 @@ export function PixyStudioExperience() {
         });
         if (!res.ok) {
           const errJson = await res.json().catch(() => ({}));
-          setSubmissionStatus(errJson.error || "Saved locally — reach us at hello@pixenox.com");
+          setSubmissionStatus(errJson.error || "Saved locally — reach us at connect@pixenox.com");
         } else {
           setSubmissionStatus(null);
         }
       } catch {
-        setSubmissionStatus("Offline — copy hello@pixenox.com below");
+        setSubmissionStatus("Offline — copy connect@pixenox.com below");
       }
     },
     [advanceToStep, formData, playSfx]
   );
+
+  /**
+   * True whenever "PIXY IS COMPUTING" is shown in DialogueStack —
+   * covers BOTH initial Groq turn generation (`isThinking`) AND the 3–5s
+   * line-to-line wait while Kokoro TTS prepares audio (`Boolean(activeLine) && !playbackHandle`)!
+   */
+  const isComputing =
+    !checkinGazeActive &&
+    (isThinking || (Boolean(activeLine) && !playbackHandle));
 
   const isActivelySpeaking =
     !isThinking &&
     Boolean(playbackHandle) &&
     (!isTypingDone || !isAudioDone);
 
+  /** True whenever Pixy has finished speaking and it is the user's turn to answer */
+  const isWaitingForUserInput =
+    stepControlsUnlocked &&
+    !isComputing &&
+    !isActivelySpeaking &&
+    !checkinGazeActive &&
+    INTERACTIVE_WAIT_STEPS.has(step);
+
   const reactiveMood: PixyReactiveMood = useMemo(() => {
     if (errorMoodActive) return "error";
-    if (isThinking) return "thinking";
+    if (isComputing) return "thinking";
     if (step === "complete") return "delighted";
-    if (step === "budget") return "budget";
     if (isActivelySpeaking) return "speaking";
-    if (inputFocused) return "listening";
+    if (inputFocused || isWaitingForUserInput) return "listening";
+    if (step === "budget" && !checkinGazeActive) return "budget";
     return "idle";
-  }, [errorMoodActive, inputFocused, isActivelySpeaking, isThinking, step]);
+  }, [
+    checkinGazeActive,
+    errorMoodActive,
+    inputFocused,
+    isActivelySpeaking,
+    isComputing,
+    isWaitingForUserInput,
+    step,
+  ]);
 
   const activeEmotion: PixyEmotion = useMemo(() => {
     if (errorMoodActive) return "oops";
-    if (isThinking) return "curious";
+    if (checkinGazeActive) return "curious";
+    if (isComputing) return step === "budget" || step === "launch" ? "sassy" : "curious";
     if (step === "budget" && !isActivelySpeaking) return "sassy";
     if (inputFocused && step === "project") return "curious";
-    if (inputFocused && step === "email") return "flirty";
+    if (inputFocused && step === "email") return "welcoming";
     return sentenceEmotion;
-  }, [errorMoodActive, inputFocused, isActivelySpeaking, isThinking, sentenceEmotion, step]);
+  }, [checkinGazeActive, errorMoodActive, inputFocused, isActivelySpeaking, isComputing, sentenceEmotion, step]);
 
+  /**
+   * Context-matched computing action whenever "PIXY IS COMPUTING" is visible
+   * (both on initial step fetch AND during every 3–5s line-to-line TTS pause!).
+   */
+  const computingStyle: PixyComputingStyle = useMemo(() => {
+    if (step === "complete" || step === "careers_redirect") {
+      return msgIndex === 0 ? "uplink_encrypt" : "temple_eureka";
+    }
+    if (step === "budget" || step === "launch") {
+      return msgIndex === 0 ? "budget_abacus" : "chin_ponder";
+    }
+    if (step === "company" || step === "explore" || step === "culture") {
+      return msgIndex === 0 ? "architect_draft" : "chin_ponder";
+    }
+    if (step === "services") {
+      return msgIndex === 0 ? "chin_ponder" : "architect_draft";
+    }
+    if (step === "project" || step === "email") {
+      return msgIndex === 0 ? "chin_ponder" : "temple_eureka";
+    }
+    if (step === "intro") {
+      if (isThinking || msgIndex === 0) return "holo_wrist_scan";
+      return msgIndex % 2 === 1 ? "chin_ponder" : "temple_eureka";
+    }
+    // "name" and general turns: finger-on-chin thinking first, then temple eureka / wrist scan on follow-up lines
+    if (msgIndex === 0) return "chin_ponder";
+    return msgIndex % 2 === 1 ? "temple_eureka" : "holo_wrist_scan";
+  }, [isThinking, msgIndex, step]);
+
+  /**
+   * Exact Turn-Based Orientation Contract:
+   * 1. 10-Second Inactivity Check-In -> "user_checkin" (turns squarely to user)
+   * 2. Pixy Computing or Talking -> "camera" (faces straight towards user)
+   * 3. User's Turn to Give Input -> "input" (turns torso, head & eyes towards input/options!)
+   */
   const gazeMode: PixyGazeMode = useMemo(() => {
-    if (isActivelySpeaking) return "camera";
-    if (inputFocused) return "input";
+    if (checkinGazeActive) return "user_checkin";
+    if (isComputing || isActivelySpeaking) return "camera";
+    if (inputFocused || isWaitingForUserInput) return "input";
     return "cursor";
-  }, [inputFocused, isActivelySpeaking]);
+  }, [checkinGazeActive, inputFocused, isActivelySpeaking, isComputing, isWaitingForUserInput]);
 
   const progressRatio = useMemo(() => {
     if (step === "complete") return 1;
@@ -708,11 +964,13 @@ export function PixyStudioExperience() {
       <div className="pixy-studio-spotlight pointer-events-none absolute inset-0 z-[1]" />
       <div className="pixy-studio-floor pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-[26vh]" />
 
-      {/* Layer 1: Autonomous & Touch-Responsive 3D Pixy with Full Emotional Expressions */}
+      {/* Layer 1: Autonomous & Contextual 3D Pixy Bot */}
       <PixyStudioStage
         mood={reactiveMood}
         emotion={activeEmotion}
         gazeMode={gazeMode}
+        speechStyle={speechStyle}
+        computingStyle={computingStyle}
         inputTargetNDC={inputTargetNDC}
         hoveredPillNDC={hoveredPillNDC}
         errorBurstId={errorBurstId}
@@ -753,7 +1011,7 @@ export function PixyStudioExperience() {
                       onPillHoverNDC={setHoveredPillNDC}
                       onCopyEmailSfx={() => {
                         playSfx("copy");
-                        fireGesture("wink");
+                        fireGesture("affirm_lock");
                       }}
                       onSelect={(choice) => {
                         playSfx("click");
@@ -785,8 +1043,8 @@ export function PixyStudioExperience() {
                       onClearError={clearValidationError}
                       onHoverSfx={() => playSfx("hover")}
                       validate={(val) => {
-                        if (!val) return "Tell Pixy your name first";
-                        if (val.length < 2) return "At least 2 characters, don't be shy";
+                        if (!val) return "Don't play hard to get — tell Pixy your name first";
+                        if (val.length < 2) return "Give me at least 2 letters, mysterious stranger";
                         return null;
                       }}
                       onSubmit={(name) => {
@@ -827,8 +1085,8 @@ export function PixyStudioExperience() {
                       onClearError={clearValidationError}
                       onHoverSfx={() => playSfx("hover")}
                       validate={(comp, role) => {
-                        if (!comp) return "Company or project name required";
-                        if (!role) return "Let Pixy know your role too";
+                        if (!comp) return "Drop the company or venture name first";
+                        if (!role) return "Tell Pixy what seat you're driving from too";
                         return null;
                       }}
                       onSubmit={(company, jobTitle) => {
@@ -867,7 +1125,7 @@ export function PixyStudioExperience() {
 
                   {step === "project" && (
                     <MinimalProjectInput
-                      placeholder="What are we building together? Share your idea or challenge…"
+                      placeholder="What are we building together? Drop the raw version or attach a brief…"
                       initialValue={formData.projectDescription}
                       initialFile={formData.uploadedFile}
                       errorMessage={validationError}
@@ -904,11 +1162,11 @@ export function PixyStudioExperience() {
                       onClearError={clearValidationError}
                       onHoverSfx={() => playSfx("hover")}
                       validate={(email, phone) => {
-                        if (!email) return "Email address required";
+                        if (!email) return "Drop your email so we don't become missed connections";
                         if (!EMAIL_REGEX.test(email))
-                          return "Enter a valid email (e.g. name@domain.com)";
+                          return "Give Pixy a real email (e.g. name@domain.com)";
                         if (phone && phone.replace(/[\s+()-]/g, "").length < 7)
-                          return "Phone number looks incomplete";
+                          return "Those digits look a little short — check the number";
                         return null;
                       }}
                       onSubmit={submitLeadAndComplete}
@@ -924,7 +1182,7 @@ export function PixyStudioExperience() {
                         onPillHoverNDC={setHoveredPillNDC}
                         onCopyEmailSfx={() => {
                           playSfx("copy");
-                          fireGesture("wink");
+                          fireGesture("affirm_lock");
                         }}
                         onSelect={(choice) => {
                           playSfx("click");
@@ -940,6 +1198,7 @@ export function PixyStudioExperience() {
                             advanceToStep("intro", EMPTY_FORM_DATA, undefined, {
                               skipHistory: true,
                               nextFlowMode: "project",
+                              replayShowup: true,
                             });
                           }
                         }}
@@ -956,7 +1215,7 @@ export function PixyStudioExperience() {
         </div>
       </div>
 
-      {/* Layer 3: Clean Locomotive Studio Perimeter Chrome ONLY */}
+      {/* Layer 3: Clean Minimal Studio Perimeter Chrome ONLY */}
       <CircularBackButton
         visible={historyDepth > 0 && step !== "careers_redirect"}
         onClick={handleBack}

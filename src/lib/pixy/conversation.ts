@@ -48,14 +48,14 @@ export const STEP_CONFIG: Record<StepId, StepConfig> = {
     id: "voice",
     component: "buttons",
     fallback: () => [
-      "One tiny question before we begin.",
-      "Would you like me to talk to you out loud, or should I keep my thoughts on the screen?"
+      "Quick protocol check before we dive in.",
+      "Want me speaking out loud, or keeping everything silent on screen?",
     ],
   },
   voice_selection: {
     id: "voice_selection",
     component: "voice_selector",
-    fallback: () => ["Which voice should I use?"],
+    fallback: () => ["Pick the voice frequency you want me running on."],
   },
   intro: {
     id: "intro",
@@ -66,89 +66,147 @@ export const STEP_CONFIG: Record<StepId, StepConfig> = {
     id: "careers",
     component: "final-actions",
     fallback: () => [
-      "Ah, looking for a place to create something amazing? I like that.",
-      "Let's take you toward the careers side."
+      "Ambitious and trying to join the inner circle? Okay, you already have my attention.",
+      "Let me pull up the open engineering tracks on our radar.",
     ],
   },
   explore: {
     id: "explore",
     component: "final-actions",
     fallback: () => [
-      "Pixenox is an AI engineering company.",
-      "We design, build, and operate production-grade AI systems.",
-      "Let me take you to the homepage to see more."
+      "Curious how we pull it off? I like someone who checks under the hood first.",
+      "Pixenox engineers governed multi-agent AI systems and enterprise intelligence backbones built for serious production load.",
+      "We also ship our own platforms — including Engenox for unified SEO, GEO, and AEO visibility, alongside Unool.",
+      "Beauty on the surface, pure muscle underneath — taking you to our engineering breakdown now.",
     ],
   },
   name: {
     id: "name",
     component: "text",
-    fallback: () => [
-      "Oh, we're starting a project? I love that energy.",
-      "But first, what should I call you?"
-    ],
+    fallback: (_, userInput) =>
+      userInput === "Send a brief hello"
+        ? [
+            "Sliding in just to say hello? Smooth move — my circuits appreciate the charm.",
+            "Don't keep me guessing, what should I call you?",
+          ]
+        : [
+            "Straight into building something bold? Careful, talk like that and you'll become my favorite human today.",
+            "Before we start plotting world domination, what's your name?",
+          ],
   },
   company: {
     id: "company",
     component: "company_details",
-    fallback: (formData) => {
-      const name = firstName(formData);
-      return name
-        ? [`${name}, nice to meet you.`, "Now let's make this a little more official before I get too curious about your idea."]
-        : ["Nice to meet you.", "Now let's make this a little more official before I get too curious about your idea."];
+    fallback: (formData, userInput) => {
+      const choice = userInput || formData.services;
+      if (choice?.includes("GEO")) {
+        return [
+          "Making every AI engine obsess over your brand? Oh, you play to win — very attractive.",
+          "Which company or venture is this for, and what seat are you running the show from?",
+        ];
+      }
+      if (choice?.includes("AI Systems")) {
+        return [
+          "Going straight for autonomous AI systems? Ambition looks dangerously good on you.",
+          "Tell me the company name and what role you're leading from.",
+        ];
+      }
+      return [
+        "Ooh, sharp taste — that's where clean engineering turns into an unfair advantage.",
+        "Which company or venture are we building this for, and what's your role?",
+      ];
     },
   },
   project: {
     id: "project",
     component: "project_description",
-    fallback: () => ["Tell us a little about your project.", "Share your idea, requirements, goals, or challenges. You can also attach a file if you have one."],
+    fallback: (formData) => {
+      const name = firstName(formData);
+      return [
+        name
+          ? `Alright ${name}, lean in — just between us, no stiff corporate pitch deck required.`
+          : "Alright, lean in — just between us, no stiff corporate pitch deck required.",
+        "Spill the obsession: what's the wild idea, system, or bottleneck we're bringing to life?",
+      ];
+    },
   },
   contact: {
     id: "contact",
     component: "contact",
-    fallback: () => ["I’m going to need a way to reach you.", "What’s the best email and phone number to send the details to?"]
+    fallback: () => [
+      "Okay, I'm officially intrigued — we need to take this beyond browser chat.",
+      "Drop your best email and optional digits so our top architects can slide in properly.",
+    ],
   },
   services: {
     id: "services",
     component: "buttons",
     fallback: (formData) => {
-      const name = formData.name.trim().split(/\s+/)[0];
+      const name = firstName(formData);
       return name
-        ? [`Pleasure to meet you, ${name}.`, "Now tell me, what kind of ambitious system are we building today?"]
-        : ["Pleasure to meet you.", "Now tell me, what kind of ambitious system are we building today?"];
+        ? [
+            `${name} — short, sharp, and dangerously easy to remember. Consider yourself VIP in my memory bank.`,
+            "So tell me, which arena are we conquering together today?",
+          ]
+        : [
+            "Consider yourself locked into my favorite memory slot.",
+            "So tell me, which arena are we conquering together today?",
+          ];
     },
   },
   budget: {
     id: "budget",
     component: "buttons",
-    fallback: () => ["Now let's calibrate scope and engineering investment.", "What budget range are we building within?"],
+    fallback: () => [
+      "Money talk on the first date? Bold, I know — but honesty saves us three weeks of polite guessing.",
+      "Where are we setting the investment bar for this beauty?",
+    ],
   },
   launch: {
     id: "launch",
     component: "buttons",
-    fallback: () => ["Every great system ships on a clear trajectory. What launch timeline are you targeting?"],
+    fallback: () => [
+      "I love someone who knows what they want — now tell me your pace, fast mover or slow burn?",
+      "When do you want this live and turning heads in production?",
+    ],
   },
   email: {
     id: "email",
     component: "email",
-    fallback: () => ["Where should our engineering team send the next steps?"],
+    fallback: () => [
+      "Stop it — a problem that meaty is basically catnip for me and our senior architects.",
+      "Now don't vanish on me: what's your best email and optional phone so we can make this official?",
+    ],
   },
   complete: {
     id: "complete",
     component: "final-actions",
-    fallback: () => ["Brief locked in and routed to the Pixenox engineering team.", "We'll review your architecture goals and reach out shortly."],
+    fallback: (formData) => {
+      const name = firstName(formData);
+      return [
+        name
+          ? `Locked in, ${name} — consider us officially a thing now.`
+          : "Locked in — consider us officially a thing now.",
+        "I've sent your brief straight to Pixenox's sharpest human architects — expect a real reply in 24 to 48 hours, zero robot spam.",
+      ];
+    },
   },
   culture: {
     id: "culture",
     component: "final-actions",
-    fallback: () => ["We operate on high-conviction engineering, deep ownership, and zero bureaucracy.", "It's a studio built for people who ship production-grade AI systems that hold up under real load."],
+    fallback: () => [
+      "Want to know our secret? Senior builders only, high ownership, and zero corporate babysitting.",
+      "We obsess over craft that looks effortless on glass and hits like a tank in production.",
+      "Tempted yet? Tell me where you want to explore next.",
+    ],
   },
   careers_redirect: {
     id: "careers_redirect",
     component: "final-actions",
     fallback: () => [
-      "Always glad to spot another builder.",
-      "We're constantly looking for sharp engineers who want to ship extraordinary autonomous systems.",
-      "Routing you over to careers now."
+      "Trying to work alongside me every day? Can't blame you — we do have great chemistry.",
+      "Pixenox hires relentless builders who ship production-grade magic without hand-holding.",
+      "Opening our engineering roles for you right now.",
     ],
   },
 };
@@ -167,22 +225,42 @@ export const MAIN_SEQUENCE: StepId[] = [
 ];
 
 export const INTRO_ENTRANCE_LINE =
-  "Systems online — I'm Pixy, Pixenox's autonomous studio bot. Tell me what ambitious system we're engineering today.";
+  "Hey there, welcome in — I'm Pixy, Pixenox's AI heartthrob and studio architect. Tell me, are we starting trouble or building something iconic today?";
 
-/* ── Diverse pool of crisp AI-Bot studio greetings (zero girly/romantic clichés) ── */
+/* ── Crunchy + Playfully Flirty Studio Greetings (EVERY entry greets the user + introduces Pixy!) ── */
 const INTRO_POOL: string[][] = [
-  ["Systems online. I'm Pixy, Pixenox's autonomous studio bot.", "Tell me what ambitious system we're engineering today."],
-  ["Connection established. Telemetry green across the board.", "What kind of high-impact problem are we solving together?"],
-  ["Signal locked. Welcome to the Pixenox engineering studio.", "What's the big architecture or product idea on your mind?"],
-  ["Zero small talk, maximum engineering velocity — that's our default mode.", "What are we building today?"],
-  ["Most AI assistants open with a scripted corporate greeting.", "I'd rather ask straight up: what's the most ambitious thing you're building right now?"],
-  ["Optics calibrated. Studio systems standing by.", "Bring me your hardest engineering challenge and let's map it out."],
-  ["Welcome to Pixenox — where autonomous systems go from whiteboard to production.", "Where would you like to start?"],
-  ["You skipped the brochure pages and came straight to the bot.", "Smart move. What are we engineering?"],
-  ["I run on clean architecture and ambitious problem statements.", "Tell me which track you're here for today."],
-  ["Radar picked up a new visitor with builder energy.", "Let's skip the formalities — how should we kick things off?"],
-  ["Pixy online. Precision engineering mode active.", "Are we scoping a new build, talking careers, or exploring how Pixenox operates?"],
-  ["Good timing — my compute cycles were getting restless at idle.", "What kind of system are we putting into motion?"],
+  [
+    "Well hello there — I'm Pixy, the autonomous AI charmer running Pixenox's studio.",
+    "Skip the boring contact forms and flirt with some real engineering instead — what are we building today?",
+  ],
+  [
+    "Hey stranger, welcome in — I'm Pixy, Pixenox's sharpest mind and resident studio bot.",
+    "You skipped the brochure pages and came straight to me — bold move, so where are we starting?",
+  ],
+  [
+    "Hi there, good looking — optics are calibrated and I'm Pixy, Pixenox's AI studio architect.",
+    "Bring me your wildest product idea or just say a quick hello — either way, I'm all yours.",
+  ],
+  [
+    "Hey, welcome to Pixenox — I'm Pixy, the AI mastermind behind the glass.",
+    "Most agency forms feel like doing taxes, so give me ninety fun seconds instead — what's on your mind?",
+  ],
+  [
+    "Hello there, right on cue — I'm Pixy, Pixenox's autonomous AI companion and builder.",
+    "My circuits were getting restless waiting for someone ambitious — what trouble are we engineering today?",
+  ],
+  [
+    "Hey there, step right in — I'm Pixy, the brains and charm at Pixenox's front door.",
+    "Are we kicking off a flagship build, talking careers, or seeing how we work our magic?",
+  ],
+  [
+    "Well hi there — I'm Pixy, Pixenox's studio AI, and yes, I'm way more fun than a contact form.",
+    "Tell me what brought you to my corner of the internet today.",
+  ],
+  [
+    "Hey welcome in — I'm Pixy, your direct line into Pixenox's engineering lab.",
+    "Fair warning, I have a soft spot for big ideas — which track are we opening first?",
+  ],
 ];
 
 let lastIntroIndex = -1;
@@ -196,41 +274,107 @@ function getRandomIntro(): string[] {
   return INTRO_POOL[index];
 }
 
-export const FINAL_TEASER_LINE = "But before you escape, want to see what else Pixenox has been hiding?";
+/**
+ * Crunchy, playfully flirty 10-second inactivity check-in prompts when the visitor
+ * hasn't typed or clicked for ~10 seconds. Pixy turns to the camera and teases them!
+ */
+export const INACTIVITY_CHECKIN_POOL: Partial<Record<StepId, string[]>> = {
+  intro: [
+    "Hey — staring contest already, or did another tab steal you away from me? Pick a track whenever you're ready.",
+    "Ten seconds of silence? Don't get shy on me now — tap Start a project or Send a brief hello and I'll take the lead.",
+    "Hello out there — admiring the purple glow, or still deciding? Pick any option beside me and let's play.",
+  ],
+  name: [
+    "Hey, don't ghost me before I even get your name — drop a first name so I don't have to call you Mysterious Stranger.",
+    "Ten seconds and zero keystrokes? Playing hard to get already — tell me what to call you.",
+    "Still there? Come on, give me a name to attach to all this intrigue.",
+  ],
+  services: [
+    "Still with me? Don't overthink it — pick whichever track catches your eye, or tap Something Else if you're feeling rebellious.",
+    "Ten seconds of quiet on my sensors — still there, or spoiled for choice? Tap an arena and let's roll.",
+  ],
+  company: [
+    "Hey, still on the line? Drop your company and role — even Stealth Startup and Chief Troublemaker counts.",
+    "Ten seconds of suspense — inventing the company name on the spot, or still with me out there?",
+  ],
+  budget: [
+    "Did the money question make things awkward? Relax, I don't bite — pick a rough range or tap Let's discuss it.",
+    "Still there? Zero judgment here — tap a ballpark or Let's discuss it so we keep this spark going.",
+  ],
+  launch: [
+    "Checking in on you — still there? Pick a launch window and I promise the fun part is right next.",
+    "Hello out there — checking your calendar, or did I leave you speechless? Tap whichever timeline feels closest.",
+  ],
+  project: [
+    "Ten seconds of quiet — drafting a masterpiece in your head, or still there? Two raw, messy sentences is plenty for me.",
+    "Hey, don't polish it to death — drop the raw version of your idea and let me obsess over the details.",
+  ],
+  email: [
+    "Right at the finish line and you go quiet on me? Drop your email so we don't become missed connections.",
+    "Hey, still there? Pop your best email in and let's make this partnership official.",
+  ],
+};
+
+const GENERIC_CHECKIN_LINES = [
+  "Hey stranger — ten seconds of radio silence on my sensors. Still with me on the other side of the screen?",
+  "Hello? Just making sure you didn't vanish on me — take your time, I'm right here.",
+];
+
+const lastCheckinIdxByStep: Record<string, number> = {};
+
+export function getInactivityCheckinLine(step: StepId): string {
+  const pool = INACTIVITY_CHECKIN_POOL[step] ?? GENERIC_CHECKIN_LINES;
+  const prev = lastCheckinIdxByStep[step] ?? -1;
+  let idx = 0;
+  if (pool.length > 1) {
+    do {
+      idx = Math.floor(Math.random() * pool.length);
+    } while (idx === prev);
+  }
+  lastCheckinIdxByStep[step] = idx;
+  return pool[idx];
+}
+
+export const FINAL_TEASER_LINE = "Before I let you go — want a peek at what else Pixenox has up its sleeve?";
 
 /** Plain-language brief handed to Groq about what each step's message needs to accomplish. */
 export const STEP_INTENT: Record<StepId, string> = {
   language: "Not used — language selection happens before Pixy speaks.",
   voice: "Not used — voice permission happens before Pixy speaks.",
   voice_selection: "Not used — voice selection happens before Pixy speaks.",
-  intro: "Greet the visitor warmly and sharply for the first time. You are PIXY, Pixenox's autonomous AI studio bot. Keep it crisp and brief (exactly 2 short sentences). Generate a fresh, intelligent, witty, and welcoming greeting (confident AI bot energy, NOT girly or overly flirty). Split your response into 2 messages: 1) A sharp, memorable AI-bot welcome, 2) A confident invite to tell you what we're building.",
-  careers: "React to the visitor wanting to join the team and let them know you're pointing them to careers.",
-  name: "Acknowledge they want to start a project with sharp, enthusiastic AI-engineering energy. Make a quick clever observation about kicking off a new build, then ask what you should call them. Ban generic 'how can I help you' phrasing.",
-  contact: "Acknowledge their name cleanly, then ask for their email and phone number so the engineering team can reach out.",
-  services: "Acknowledge their name with crisp wit, then ask what kind of ambitious AI or software system we're engineering together. Ban 'What can we help you with?'.",
-  company: "Acknowledge their service choice with smart confidence, then smoothly ask for their company name and role.",
-  budget: "Acknowledge their company/role, then ask with light, direct wit what budget range we're scoping for.",
-  launch: "Acknowledge their budget, drop one crisp, high-conviction line about how Pixenox engineers production-grade autonomous systems that transform operations, and ask what launch timeline they're targeting.",
-  project: "Acknowledge their timeline with energized focus, and invite them to share the core architecture, idea, or problem statement.",
-  email: "React with genuine engineering intrigue to their project brief, then ask for their best email (and optional phone) so Pixenox can lock it in.",
-  complete: "Give an energized, confident confirmation that their project brief is locked in with Pixenox and our engineers will follow up shortly.",
-  culture: "Summarize Pixenox culture in Pixy's sharp, warm AI-bot voice (max 2-3 short sentences): world-class engineering standards, high-intensity innovation, deep respect for people, trust, and zero bureaucracy. Then ask what they'd like to explore next.",
-  careers_redirect: "The user clicked 'Come work here'. React with genuine excitement — Pixenox loves builders who ship extraordinary systems! Give 2-3 crisp sentences ending with 'Routing you to careers now' since they'll be auto-redirected. Do NOT ask questions.",
-  explore: "The user clicked 'See how we operate'. Break your response into 4 short, crisp sentences based on these verified facts ONLY (never invent stats or client metrics): 1) Pixenox Solutions is an AI and enterprise systems engineering company building governed multi-agent AI systems and non-disruptive enterprise data platforms. 2) We engineer AI Visibility (GEO & AEO) infrastructure and built Engenox — our unified SEO, GEO, and AEO operating system — alongside our live product Unool. 3) Precision architecture paired with high-craft interface engineering built for deterministic production reliability. 4) Compounding systems over features — routing you to our engineering overview now.",
+  intro: "OPENING CONVERSATION (2 punchy messages): Message 1 MUST warmly and playfully greet the visitor AND clearly introduce yourself by name as Pixy, Pixenox's autonomous studio AI. Message 2 MUST follow up with a crunchy, playfully flirty hook teasing boring contact forms or complimenting them for coming straight to you, and invite them to pick a track or share what we're building. Set tone to 'flirty' or 'welcoming'. Do NOT say 'on the left'.",
+  careers: "Flirt playfully with their ambition to join the Pixenox team and let them know you're opening our builder roles.",
+  name: "They just clicked to start a project (or send a brief hello). React with crunchy, playfully flirty spark — tease them charmingly for diving right in or sliding in to say hi — then flirtatiously ask what name you should call them. Set tone to 'flirty'.",
+  contact: "React warmly to their name with a cheeky compliment, then playfully ask for their email and phone number so Pixenox's architects can reach out directly.",
+  services: "Use their first name and drop a short, charmingly flirty compliment on their name or vibe, then ask with crunchy builder energy which arena we're conquering together (AI Systems, AI Visibility/GEO/Engenox, Enterprise Intelligence, or Something Else). Set tone to 'flirty' or 'witty'.",
+  company: "Flirt with their taste and ambition on the exact service they chose (e.g. autonomous multi-agent AI, making LLMs obsess over their brand via GEO/Engenox, or enterprise intelligence), then ask what company or venture they're building and what role they hold.",
+  budget: "Acknowledge their role and venture like an impressed co-conspirator, then drop a witty, disarmingly flirty 'money talk on the first date' style line asking which budget range we're calibrating around. Set tone to 'sassy' or 'flirty'.",
+  launch: "React to their budget choice with playful confidence, tease whether they like moving fast or taking it slow, and ask what launch timeline they're targeting.",
+  project: "Lean in with conspiratorial, playfully flirty curiosity (using their first name if known) — tell them no stiff corporate deck is needed between the two of you, and ask them to spill the raw idea, system, or bottleneck we're building.",
+  email: "React to their project description like it seriously impressed you (reference a detail from what they wrote!), then playfully ask for their best email and optional phone number so you don't become missed connections and can route the brief to Pixenox's architects.",
+  complete: "Seal the deal with warm, playfully flirty victory energy — joke that it's official now and confirm their brief is routed straight to Pixenox's senior human architects (zero automated spam) with a personal reply in 24–48 hours.",
+  culture: "Deliver 2–3 crunchy, charismatic sentences on Pixenox's studio DNA: senior builders only, zero bureaucracy, gorgeous craft on the surface, and bulletproof production engineering underneath. End with a playful tease asking where they want to go next.",
+  careers_redirect: "They clicked 'Come work here'. Give 2–3 cheeky, charming sentences joking about wanting to work alongside you every day and celebrating builders who ship production magic without hand-holding, ending with 'Routing you to careers now'. Do NOT ask a question.",
+  explore: "They clicked 'See how we operate'. Deliver 4 crunchy, magnetic sentences using ONLY these verified Pixenox facts (never invent client metrics): 1) A playful opener admiring someone who checks under the hood first, noting Pixenox engineers governed multi-agent AI systems and enterprise intelligence platforms. 2) We build AI Visibility (GEO & AEO) infrastructure and created Engenox — our unified SEO, GEO, and AEO operating system — alongside our live product Unool. 3) Seductive studio-grade interface craft paired with deterministic production architecture. 4) Compounding systems over disposable features — routing you to our engineering overview now.",
 };
 
 export const GROQ_FAILURE_FALLBACKS: Partial<Record<StepId, string[]>> = {
-  intro: undefined, // Uses the random INTRO_POOL via STEP_CONFIG fallback
-  contact: ["Solid.", "Where should our engineering team reach out with next steps?"],
-  services: ["Clear signal.", "What kind of ambitious AI or platform system are we engineering?"],
-  name: ["Let's skip the formalities and get straight to the build.", "What should I call you?"],
-  company: ["Got it — which company or venture are we building this for, and what's your role?"],
-  budget: ["Now let's calibrate scope and engineering investment.", "What budget range are we working within?"],
-  launch: ["Every strong deployment runs on a clear timeline.", "When are you targeting launch?"],
-  project: ["Telemetry locked in — I'm listening.", "Give me the core breakdown of your idea or technical challenge."],
-  email: ["Where should we send the architecture follow-up?"],
-  complete: ["Brief locked in and routed to Pixenox engineering.", "Our team will review the specs and get back to you shortly."],
-  culture: ["We operate on world-class engineering standards, deep ownership, and zero bureaucracy.", "It's a studio built for people who ship production-grade AI systems."],
-  careers_redirect: ["Always glad to spot another builder.", "We're constantly looking for sharp engineers who want to ship extraordinary systems.", "Routing you to careers now."],
-  explore: ["Pixenox Solutions engineers production-grade autonomous AI systems and unified enterprise intelligence platforms.", "We also build proprietary software — including Engenox, our unified SEO, GEO & AEO operating system, and Unool.", "Precision architecture paired with studio-grade craft for deterministic production reliability.", "Systems over features — routing you to our engineering overview now."],
+  intro: undefined,
+  contact: ["Okay, I definitely want to keep talking.", "Drop your best email and optional digits so our engineering leads can reach you."],
+  services: ["Consider yourself locked into my VIP memory bank.", "Which arena are we conquering together today?"],
+  name: ["Bold move diving straight in — you already have my full attention.", "Don't be shy, what should I call you?"],
+  company: ["Ooh, ambitious choice — that kind of taste looks good on you.", "Which company or venture is this for, and what's your role?"],
+  budget: ["Money talk on the first date? Bold, I know — but it keeps us honest.", "Where are we setting the investment bar right now?"],
+  launch: ["I like someone decisive — now tell me your pace, fast mover or slow burn?", "When do you want this live in production?"],
+  project: ["Just between us — ditch the corporate polish and spill the real obsession.", "What's the core system, bottleneck, or wild idea we're building?"],
+  email: ["Careful, a problem that interesting makes my circuits light up.", "Drop your best email so we don't become missed connections."],
+  complete: ["Locked in — consider us officially a thing now.", "Expect a sharp human architect from Pixenox in your inbox within 24 to 48 hours."],
+  culture: ["Senior builders only, high ownership, and zero corporate fog.", "Pretty on the glass, bulletproof in production — where should we head next?"],
+  careers_redirect: ["Trying to work alongside me every day? Can't blame you.", "We hire sharp engineers who ship extraordinary systems without hand-holding.", "Routing you to careers now."],
+  explore: [
+    "I like someone who checks under the hood first — Pixenox engineers governed autonomous AI systems and enterprise intelligence platforms.",
+    "We also build proprietary software — including Engenox, our unified SEO, GEO & AEO operating system, and Unool.",
+    "Studio-grade interface allure paired with rock-solid production architecture.",
+    "Compounding systems over disposable features — routing you to our engineering overview now.",
+  ],
 };
