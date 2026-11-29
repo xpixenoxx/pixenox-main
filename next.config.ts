@@ -269,16 +269,6 @@ const nextConfig: NextConfig = {
           { key: 'X-Robots-Tag', value: 'noindex' },
         ],
       },
-      // Cache 3D GLB/GLTF avatar models (versioned via ?v= query param)
-      {
-        source: '/models/(.*)',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
-          },
-        ],
-      },
       // Cache static images and assets in /public
       {
         source: '/images/(.*)',

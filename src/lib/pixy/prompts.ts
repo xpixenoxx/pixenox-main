@@ -47,10 +47,10 @@ OUTPUT FORMAT (strict JSON, no extra keys, no prose outside the JSON):
     "<message 1>",
     "<message 2>"
   ],
-  "tone": "welcoming" | "witty" | "analytical" | "directive" | "curious" | "encouraging" | "celebratory" | "neutral"
+  "tone": "welcoming" | "witty" | "joy" | "hurray" | "playful" | "warm" | "curious" | "sassy" | "encouraging" | "celebratory" | "neutral"
 }
 
-Choose "tone" accurately to drive Pixy's 3D AI-bot optics and autonomous skeletal actions ("welcoming" for crisp protocol greetings, "analytical" for system synthesis and technical breakdown, "directive" for direct scope/budget/timeline calibration, "witty" for sharp dry-wit engineering remarks, "curious" when scanning visitor ideas, "celebratory" for locked-in milestones). Never invent extra fields. Never include HTML.`;
+Choose "tone" accurately to drive Pixy's 3D AI-bot optics and expressions ("welcoming" for crisp bot greetings, "witty" for sharp dry-wit remarks, "joy" for energized excitement, "hurray" for major milestones, "sassy" for direct budget banter, "curious" when analyzing ideas). Never invent extra fields. Never include HTML.`;
 }
 
 export function buildUserPrompt(body: ChatRequestBody, stepDescription: string): string {

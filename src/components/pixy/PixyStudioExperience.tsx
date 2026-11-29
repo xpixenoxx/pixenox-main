@@ -17,12 +17,8 @@ import {
   FormData,
   StepId,
 } from "@/lib/pixy/types";
-import type {
-  PixyBotOpticState,
-  PixyGazeMode,
-  PixyReactiveMood,
-} from "./scene/springMath";
-import type { PixyBotModuleZone } from "./scene/PixyStudioStage";
+import type { PixyEmotion, PixyGazeMode, PixyReactiveMood } from "./scene/springMath";
+import type { PixyTouchZone } from "./scene/PixyStudioStage";
 import { SpeechPlaybackHandle, usePixyAudio } from "./audio/usePixyAudio";
 import { DialogueStack } from "./ui/DialogueStack";
 import {
@@ -32,10 +28,9 @@ import {
   MinimalSingleInput,
 } from "./ui/MinimalInput";
 import {
-  BotActionCommandDock,
   BottomLinearProgress,
   CircularBackButton,
-  PixyBotAction,
+  PixyAutonomousGesture,
   StudioOptionPills,
   VerticalSoundToggle,
 } from "./ui/StudioControls";
@@ -45,6 +40,7 @@ const PixyStudioStage = dynamic(
     import("./scene/PixyStudioStage")
       .then((m) => m.PixyStudioStage)
       .catch(() =>
+        // Retry once cleanly if Turbopack HMR invalidated a stale chunk (<script> Event rejection)
         import("./scene/PixyStudioStage").then((m) => m.PixyStudioStage)
       ),
   { ssr: false }
@@ -64,19 +60,21 @@ const STUDIO_COMPLETE_OPTIONS = [
 ];
 
 /**
- * Conversational telemetry cue detectors mapping Groq `tone` + `step` + spoken phrasing
- * to Pixy's professional AI-bot optic state and 12 Blender-authored skeletal actions!
+ * Rich conversational cue detectors that pair Groq's `tone` + `step` + sentence phrasing
+ * to drive Pixy's full 3D AI-bot optics, expressions, AND autonomous robotic choreography!
  */
-const PROTOCOL_GREET_RE =
-  /\b(hey|hello|welcome|systems online|connection established|signal locked|glad|nice to meet|pleasure to meet|standing by|pixy online|hi there)\b/i;
-const ARCHITECTURE_CUE_RE =
-  /\b(architecture|platform|multi-agent|infrastructure|engenox|geo|aeo|system|autonomous|production-grade|operating system|pipeline)\b/i;
-const DIRECTIVE_CUE_RE =
-  /\b(budget|investment|scope|calibrate|timeline|trajectory|launch|direct|skip the formalities|zero small talk)\b/i;
-const UPLINK_CUE_RE =
-  /\b(locked in|routed to|transmitted|safely locked|we're in|routing you|reach out shortly|follow up)\b/i;
-const SCAN_CUE_RE =
-  /\b(curious|telemetry|radar|scanning|listening|what's the big|what are we building|what are we engineering|breakdown|challenge)\b/i;
+const WELCOMING_CUE_RE =
+  /\b(hey|hello|welcome|systems online|connection established|signal locked|glad|nice to meet|pleasure to meet|good to have|standing by|pixy online|hi there)\b/i;
+const WITTY_CUE_RE =
+  /\b(smart move|smart pick|skip the formalities|skipped the brochure|zero small talk|plot twist|direct|peak performance|calibrated|restless at idle|builder energy|subroutine|between us|bold|sharp|impressive|locked|clever)\b/i;
+const HURRAY_CUE_RE =
+  /\b(locked in|routed to|extraordinary|boom|99\.9%|340%|12x|sub-100ms|celebrat|safely locked|we're in|let's go|ship|production-grade)\b/i;
+const JOY_CUE_RE =
+  /\b(energized|high-impact|velocity|amazing|awesome|perfect|excited|favorite|transform|energy|brilliant|momentum|trajectory|thrilled)\b/i;
+const SASSY_CUE_RE =
+  /\b(budget|investment|invoice|formalities|scope|calibrate scope|no pressure|surprise me|almost never)\b/i;
+const CURIOUS_CUE_RE =
+  /\b(curious|curiosity|listening|telemetry|what's the big|what are we building|what are we engineering|tell me|breakdown|architecture|ambitious|how|what kind)\b/i;
 
 function resolveSentencePerformance(
   step: StepId,
@@ -84,106 +82,112 @@ function resolveSentencePerformance(
   totalSentences: number,
   sentenceText: string,
   turnTone: string
-): { optic: PixyBotOpticState; action: PixyBotAction | null } {
+): { emotion: PixyEmotion; gesture: PixyAutonomousGesture | null } {
   const isFirst = sentenceIndex === 0;
   const isLast = sentenceIndex === totalSentences - 1;
 
-  // 1) INTRO: Executive Protocol Salute on opening -> Optic Gimbal Lock on invite!
+  // 1) INTRO: Precision Bot Salute Wave on opening sentence -> Crisp Optic-Shutter Wink on closing invite!
   if (step === "intro") {
     if (isFirst) {
-      return { optic: "online", action: "salute_greet" };
+      return {
+        emotion: "welcoming",
+        gesture: "wave",
+      };
     }
     if (isLast) {
-      return { optic: "presenting", action: "optic_recalibrate" };
+      return { emotion: "flirty", gesture: "wink" };
     }
-    return { optic: "online", action: null };
+    return { emotion: "joy", gesture: null };
   }
 
-  // 2) COMPLETE & CAREERS_REDIRECT: Encrypted Uplink Transmit -> Servo System Pulse!
+  // 2) COMPLETE & CAREERS_REDIRECT: Mecha Victory Fist-Pump -> 360° Anti-Gravity Hover-Spin -> Telemetry Vibe!
   if (step === "complete" || step === "careers_redirect") {
     if (sentenceIndex === 0) {
-      return { optic: "confirmed", action: "uplink_transmit" };
+      return { emotion: "hurray", gesture: "hurray" };
     }
     if (sentenceIndex === 1) {
-      return { optic: "presenting", action: "system_pulse" };
+      return { emotion: "spin", gesture: "spin" };
     }
-    return { optic: "online", action: "affirm_lock" };
+    return { emotion: "joy", gesture: "vibe" };
   }
 
-  // 3) EXPLORE & CULTURE: Multi-Agent Core Synthesis -> Architecture Blueprint Frame -> Directive Callout!
-  if (step === "explore" || step === "culture") {
-    if (sentenceIndex === 0) {
-      return { optic: "computing", action: "architecture_map" };
-    }
-    if (sentenceIndex === 1) {
-      return { optic: "presenting", action: "data_compute" };
-    }
-    if (isLast) {
-      return { optic: "directive", action: "directive_point" };
-    }
-    return { optic: "computing", action: null };
-  }
-
-  // 4) BUDGET & LAUNCH: Composed Executive Scope & Trajectory Directive!
-  if (step === "budget" || step === "launch") {
+  // 3) BUDGET: Analytical cocked-brow squint & dry wit!
+  if (step === "budget") {
     return {
-      optic: "directive",
-      action: isFirst ? "directive_point" : null,
+      emotion: isLast && WITTY_CUE_RE.test(sentenceText) ? "flirty" : "sassy",
+      gesture: isLast && WITTY_CUE_RE.test(sentenceText) ? "wink" : null,
     };
   }
 
-  // 5) Sentence-level technical keyword cues
-  if (UPLINK_CUE_RE.test(sentenceText)) {
+  // 4) Strong sentence-level keyword cues (highest specificity per spoken line!)
+  if (HURRAY_CUE_RE.test(sentenceText)) {
     return {
-      optic: "confirmed",
-      action: isFirst ? "uplink_transmit" : "affirm_lock",
+      emotion: "hurray",
+      gesture: isFirst ? "hurray" : "spin",
     };
   }
-  if (ARCHITECTURE_CUE_RE.test(sentenceText)) {
+  if (SASSY_CUE_RE.test(sentenceText)) {
     return {
-      optic: "computing",
-      action: isFirst ? "architecture_map" : "data_compute",
+      emotion: "sassy",
+      gesture: WITTY_CUE_RE.test(sentenceText) ? "wink" : null,
     };
   }
-  if (DIRECTIVE_CUE_RE.test(sentenceText)) {
+  if (WITTY_CUE_RE.test(sentenceText)) {
     return {
-      optic: "directive",
-      action: isFirst ? "directive_point" : null,
+      emotion: "flirty",
+      gesture: "wink",
     };
   }
-  if (PROTOCOL_GREET_RE.test(sentenceText)) {
+  if (WELCOMING_CUE_RE.test(sentenceText)) {
     return {
-      optic: "online",
-      action: isFirst ? "salute_greet" : null,
+      emotion: "welcoming",
+      gesture: isFirst ? "wave" : null,
     };
   }
-  if (SCAN_CUE_RE.test(sentenceText) && isLast) {
+  if (JOY_CUE_RE.test(sentenceText)) {
     return {
-      optic: "scanning",
-      action: "radar_scan",
+      emotion: "joy",
+      gesture: isFirst && (step === "launch" || step === "name") ? "vibe" : null,
+    };
+  }
+  if (CURIOUS_CUE_RE.test(sentenceText) && isLast) {
+    return {
+      emotion: "curious",
+      gesture: null,
     };
   }
 
-  // 6) Groq tone & step fallbacks
-  if (turnTone === "celebratory") {
-    return { optic: "confirmed", action: isFirst ? "uplink_transmit" : "affirm_lock" };
+  // 5) Step & Groq turn-tone fallbacks so EVERY step has vivid AI-bot life!
+  if (turnTone === "hurray" || turnTone === "celebratory") {
+    return isFirst
+      ? { emotion: "hurray", gesture: "hurray" }
+      : { emotion: "spin", gesture: "spin" };
   }
-  if (turnTone === "analytical") {
-    return { optic: "computing", action: isFirst ? "data_compute" : null };
+  if (turnTone === "witty" || turnTone === "flirty" || turnTone === "playful") {
+    if (step === "email" || isLast) {
+      return { emotion: "flirty", gesture: "wink" };
+    }
+    return { emotion: "joy", gesture: null };
   }
-  if (turnTone === "directive" || turnTone === "witty") {
-    return { optic: "directive", action: isFirst ? "directive_point" : null };
+  if (turnTone === "welcoming" || turnTone === "warm") {
+    return { emotion: "welcoming", gesture: isFirst && step === "services" ? "wave" : null };
   }
-  if (turnTone === "curious" || step === "project") {
-    return { optic: "scanning", action: isFirst ? "radar_scan" : null };
+  if (turnTone === "joy" || turnTone === "encouraging") {
+    return {
+      emotion: "joy",
+      gesture: isFirst && (step === "launch" || step === "project" || step === "culture") ? "vibe" : null,
+    };
   }
-  if (step === "services") {
-    return { optic: "presenting", action: isFirst ? "architecture_map" : null };
+  if (turnTone === "sassy") {
+    return { emotion: "sassy", gesture: null };
+  }
+  if (turnTone === "curious" || step === "project" || step === "explore") {
+    return { emotion: "curious", gesture: null };
   }
   if (step === "email") {
-    return { optic: "online", action: isFirst ? "affirm_lock" : null };
+    return { emotion: "flirty", gesture: "wink" };
   }
-  return { optic: "online", action: null };
+  return { emotion: "welcoming", gesture: null };
 }
 
 interface HistorySnapshot {
@@ -220,7 +224,7 @@ export function PixyStudioExperience() {
 
   const [messages, setMessages] = useState<string[]>([]);
   const [turnTone, setTurnTone] = useState<string>("welcoming");
-  const [sentenceOptic, setSentenceOptic] = useState<PixyBotOpticState>("online");
+  const [sentenceEmotion, setSentenceEmotion] = useState<PixyEmotion>("welcoming");
   const [msgIndex, setMsgIndex] = useState(0);
   const [previousLine, setPreviousLine] = useState<string | null>(null);
   const [playbackHandle, setPlaybackHandle] = useState<SpeechPlaybackHandle | null>(null);
@@ -228,6 +232,7 @@ export function PixyStudioExperience() {
   const [isAudioDone, setIsAudioDone] = useState(false);
   const [isThinking, setIsThinking] = useState(true);
 
+  // Interactive Gaze & Autonomous Gesture State (zero clutter buttons!)
   const [inputFocused, setInputFocused] = useState(false);
   const [inputTargetNDC, setInputTargetNDC] = useState<InputFocusNDC | null>(null);
   const [hoveredPillNDC, setHoveredPillNDC] = useState<{ x: number; y: number } | null>(null);
@@ -235,10 +240,8 @@ export function PixyStudioExperience() {
   const [errorBurstId, setErrorBurstId] = useState(0);
   const [gestureEvent, setGestureEvent] = useState<{
     id: number;
-    kind: PixyBotAction;
+    kind: PixyAutonomousGesture;
   } | null>(null);
-  const [activeBotAction, setActiveBotAction] = useState<PixyBotAction | null>(null);
-  const [telemetryOverride, setTelemetryOverride] = useState<string | null>(null);
   const [typingNodId, setTypingNodId] = useState(0);
   const [errorMoodActive, setErrorMoodActive] = useState(false);
   const [submissionStatus, setSubmissionStatus] = useState<string | null>(null);
@@ -248,9 +251,7 @@ export function PixyStudioExperience() {
   const requestVersionRef = useRef(0);
   const recentResponsesRef = useRef<string[]>([]);
   const errorMoodTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const telemetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const keystrokeCountRef = useRef(0);
-  const moduleCycleRef = useRef({ optic: 0, core: 0, servo: 0 });
 
   useEffect(() => {
     const prevHtmlOverflow = document.documentElement.style.overflow;
@@ -260,83 +261,25 @@ export function PixyStudioExperience() {
     return () => {
       document.documentElement.style.overflow = prevHtmlOverflow;
       document.body.style.overflow = prevBodyOverflow;
-      if (telemetryTimerRef.current) clearTimeout(telemetryTimerRef.current);
-      if (errorMoodTimerRef.current) clearTimeout(errorMoodTimerRef.current);
     };
   }, []);
 
-  const flashTelemetry = useCallback((text: string, durationMs = 2400) => {
-    setTelemetryOverride(text);
-    if (telemetryTimerRef.current) clearTimeout(telemetryTimerRef.current);
-    telemetryTimerRef.current = setTimeout(() => {
-      setTelemetryOverride(null);
-    }, durationMs);
-  }, []);
-
-  const fireBotAction = useCallback((kind: PixyBotAction) => {
+  const fireGesture = useCallback((kind: PixyAutonomousGesture) => {
     setGestureEvent((prev) => ({ id: (prev?.id ?? 0) + 1, kind }));
   }, []);
 
-  /**
-   * Direct 3D Hardware Module Clicks on Pixy (Optic Array, Core Reactor, Servo Chassis)
-   */
-  const handlePixyModuleInteract = useCallback(
-    (zone: PixyBotModuleZone) => {
+  const handlePixyTouchZone = useCallback(
+    (zone: PixyTouchZone) => {
       unlockAudio(false);
-      if (zone === "optic_array") {
-        moduleCycleRef.current.optic += 1;
-        const useScan = moduleCycleRef.current.optic % 2 === 1;
-        playSfx("scan");
-        fireBotAction(useScan ? "radar_scan" : "optic_recalibrate");
-        flashTelemetry(
-          useScan
-            ? "OPTIC ARRAY // RADAR TELEMETRY SWEEP"
-            : "GIMBAL // PRECISION OPTIC LOCK"
-        );
-      } else if (zone === "core_reactor") {
-        moduleCycleRef.current.core += 1;
-        const useCompute = moduleCycleRef.current.core % 2 === 1;
-        playSfx("compute");
-        fireBotAction(useCompute ? "data_compute" : "architecture_map");
-        flashTelemetry(
-          useCompute
-            ? "CORE ENGINE // MULTI-AGENT SYNTHESIS"
-            : "HOLO DECK // ARCHITECTURE PROJECTION"
-        );
-      } else if (zone === "servo_chassis") {
-        moduleCycleRef.current.servo += 1;
-        const usePulse = moduleCycleRef.current.servo % 2 === 1;
-        playSfx("servo");
-        fireBotAction(usePulse ? "system_pulse" : "salute_greet");
-        flashTelemetry(
-          usePulse
-            ? "ACTUATORS // ALL SERVOS NOMINAL"
-            : "PROTOCOL // EXECUTIVE HANDSHAKE"
-        );
+      if (zone === "crown_pet") {
+        playSfx("purr");
+      } else if (zone === "face_boop") {
+        playSfx("wink");
+      } else if (zone === "belly_tickle") {
+        playSfx("spin");
       }
     },
-    [fireBotAction, flashTelemetry, playSfx, unlockAudio]
-  );
-
-  /**
-   * Interactive Command Dock Trigger (8 on-demand professional bot actions!)
-   */
-  const handleDockCommand = useCallback(
-    (action: PixyBotAction, telemetry: string) => {
-      unlockAudio(false);
-      if (action === "radar_scan" || action === "optic_recalibrate") {
-        playSfx("scan");
-      } else if (action === "data_compute" || action === "architecture_map") {
-        playSfx("compute");
-      } else if (action === "uplink_transmit") {
-        playSfx("uplink");
-      } else {
-        playSfx("servo");
-      }
-      fireBotAction(action);
-      flashTelemetry(telemetry);
-    },
-    [fireBotAction, flashTelemetry, playSfx, unlockAudio]
+    [playSfx, unlockAudio]
   );
 
   const handleUserKeystroke = useCallback(() => {
@@ -360,13 +303,12 @@ export function PixyStudioExperience() {
       setErrorBurstId((n) => n + 1);
       setErrorMoodActive(true);
       playSfx("error");
-      flashTelemetry("GUARDRAIL // INPUT VALIDATION REQUIRED", 2000);
       if (errorMoodTimerRef.current) clearTimeout(errorMoodTimerRef.current);
       errorMoodTimerRef.current = setTimeout(() => {
         setErrorMoodActive(false);
-      }, 980);
+      }, 950);
     },
-    [flashTelemetry, playSfx]
+    [playSfx]
   );
 
   const clearValidationError = useCallback(() => {
@@ -410,14 +352,14 @@ export function PixyStudioExperience() {
             : fallbackIntro;
 
         recentResponsesRef.current = [introLines.join(" ")];
-        setTurnTone(typeof data.tone === "string" ? data.tone : "welcoming");
+        setTurnTone(typeof data.tone === "string" ? data.tone : "playful");
         setPreviousLine(null);
         setMessages(introLines);
         setMsgIndex(0);
         setIsThinking(false);
       } catch {
         if (cancelled || requestVersionRef.current !== version) return;
-        setTurnTone("welcoming");
+        setTurnTone("playful");
         setPreviousLine(null);
         setMessages(fallbackIntro);
         setMsgIndex(0);
@@ -430,7 +372,7 @@ export function PixyStudioExperience() {
     };
   }, []);
 
-  // Prepare & start Kokoro speech AND drive Pixy's contextual bot optics + skeletal action!
+  // Prepare & start Kokoro speech AND drive Pixy's contextual facial emotion + autonomous gesture!
   useEffect(() => {
     if (isThinking || !activeLine) {
       setPlaybackHandle(null);
@@ -438,6 +380,7 @@ export function PixyStudioExperience() {
     }
 
     let cancelled = false;
+    let delayedGestureTimer: ReturnType<typeof setTimeout> | null = null;
     setPlaybackHandle(null);
     setIsTypingDone(false);
     setIsAudioDone(false);
@@ -449,18 +392,28 @@ export function PixyStudioExperience() {
       activeLine,
       turnTone
     );
-    setSentenceOptic(perf.optic);
+    setSentenceEmotion(perf.emotion);
 
     speakLine(activeLine).then((handle) => {
       if (cancelled) return;
       setPlaybackHandle(handle);
 
-      if (perf.action) {
-        if (perf.action === "uplink_transmit") playSfx("uplink");
-        else if (perf.action === "radar_scan") playSfx("scan");
-        else if (perf.action === "data_compute" || perf.action === "architecture_map")
-          playSfx("compute");
-        fireBotAction(perf.action);
+      if (perf.gesture === "wink") {
+        // Land the flirty wink ~35% into the spoken line while the flirty smirk & cocked brow are already active!
+        const delayMs =
+          handle.mode === "audio" && handle.duration > 0.6
+            ? Math.min(1100, handle.duration * 350)
+            : 400;
+        delayedGestureTimer = setTimeout(() => {
+          if (!cancelled) {
+            playSfx("wink");
+            fireGesture("wink");
+          }
+        }, delayMs);
+      } else if (perf.gesture) {
+        if (perf.gesture === "hurray") playSfx("delight");
+        else if (perf.gesture === "spin") playSfx("spin");
+        fireGesture(perf.gesture);
       }
 
       if (msgIndex + 1 < messages.length) {
@@ -476,6 +429,7 @@ export function PixyStudioExperience() {
 
     return () => {
       cancelled = true;
+      if (delayedGestureTimer) clearTimeout(delayedGestureTimer);
     };
   }, [
     activeLine,
@@ -486,7 +440,7 @@ export function PixyStudioExperience() {
     turnTone,
     speakLine,
     prefetchLine,
-    fireBotAction,
+    fireGesture,
     playSfx,
   ]);
 
@@ -527,7 +481,7 @@ export function PixyStudioExperience() {
       setInputFocused(false);
       setInputTargetNDC(null);
       setPlaybackHandle(null);
-      fireBotAction("affirm_lock");
+      fireGesture("nod");
 
       if (options?.nextFlowMode) setFlowMode(options.nextFlowMode);
 
@@ -584,10 +538,10 @@ export function PixyStudioExperience() {
         prefetchLine(nextLines[0]);
 
         if (nextStep === "complete") {
-          playSfx("uplink");
+          playSfx("delight");
         }
 
-        setTurnTone(typeof data.tone === "string" ? data.tone : "analytical");
+        setTurnTone(typeof data.tone === "string" ? data.tone : "playful");
         setMessages(nextLines);
         setMsgIndex(0);
         setIsThinking(false);
@@ -596,9 +550,9 @@ export function PixyStudioExperience() {
         const fallbackLines = getOfflineFallback(nextStep, nextFormData, userInput);
         prefetchLine(fallbackLines[0]);
         if (nextStep === "complete") {
-          playSfx("uplink");
+          playSfx("delight");
         }
-        setTurnTone("analytical");
+        setTurnTone("playful");
         setMessages(fallbackLines);
         setMsgIndex(0);
         setIsThinking(false);
@@ -606,7 +560,7 @@ export function PixyStudioExperience() {
     },
     [
       clearValidationError,
-      fireBotAction,
+      fireGesture,
       flowMode,
       formData,
       messages,
@@ -622,7 +576,7 @@ export function PixyStudioExperience() {
   );
 
   const handleBack = useCallback(() => {
-    playSfx("servo");
+    playSfx("click");
     stopSpeech();
     clearValidationError();
     setHoveredPillNDC(null);
@@ -642,14 +596,13 @@ export function PixyStudioExperience() {
       lastIdx > 0 ? snap.messages[lastIdx - 1] : snap.previousLine
     );
     setIsThinking(false);
-    fireBotAction("optic_recalibrate");
-  }, [clearValidationError, fireBotAction, playSfx, stopSpeech]);
+  }, [clearValidationError, playSfx, stopSpeech]);
 
   const submitLeadAndComplete = useCallback(
     async (email: string, phone: string) => {
-      playSfx("uplink");
+      playSfx("click");
       const updated: FormData = { ...formData, email, phone };
-      setSubmissionStatus("Encrypting & routing brief to Pixenox…");
+      setSubmissionStatus("Syncing with Pixenox…");
 
       const compiledLines = [
         updated.company ? `Company: ${updated.company}` : null,
@@ -697,46 +650,27 @@ export function PixyStudioExperience() {
   const reactiveMood: PixyReactiveMood = useMemo(() => {
     if (errorMoodActive) return "error";
     if (isThinking) return "thinking";
-    if (step === "complete") return "complete";
-    if (step === "budget" || step === "launch") return "scope";
+    if (step === "complete") return "delighted";
+    if (step === "budget") return "budget";
     if (isActivelySpeaking) return "speaking";
     if (inputFocused) return "listening";
     return "idle";
   }, [errorMoodActive, inputFocused, isActivelySpeaking, isThinking, step]);
 
-  const activeOpticState: PixyBotOpticState = useMemo(() => {
-    if (errorMoodActive) return "alert";
-    if (isThinking) return "scanning";
-    if ((step === "budget" || step === "launch") && !isActivelySpeaking) return "directive";
-    if (inputFocused && step === "project") return "scanning";
-    if (inputFocused) return "standby";
-    return sentenceOptic;
-  }, [errorMoodActive, inputFocused, isActivelySpeaking, isThinking, sentenceOptic, step]);
+  const activeEmotion: PixyEmotion = useMemo(() => {
+    if (errorMoodActive) return "oops";
+    if (isThinking) return "curious";
+    if (step === "budget" && !isActivelySpeaking) return "sassy";
+    if (inputFocused && step === "project") return "curious";
+    if (inputFocused && step === "email") return "flirty";
+    return sentenceEmotion;
+  }, [errorMoodActive, inputFocused, isActivelySpeaking, isThinking, sentenceEmotion, step]);
 
   const gazeMode: PixyGazeMode = useMemo(() => {
     if (isActivelySpeaking) return "camera";
     if (inputFocused) return "input";
     return "cursor";
   }, [inputFocused, isActivelySpeaking]);
-
-  const liveStatusLabel = useMemo(() => {
-    if (telemetryOverride) return telemetryOverride;
-    if (errorMoodActive) return "GUARDRAIL // INPUT CHECK";
-    if (isThinking) return "PIXY // RADAR TELEMETRY SCAN";
-    if (isActivelySpeaking) return "PIXY // VOICE ARTICULATION";
-    if (hoveredPillNDC) return "PIXY // HOLO OPTION LOCK";
-    if (inputFocused) return "PIXY // ACTIVE ACOUSTIC INTAKE";
-    if (step === "complete") return "PIXY // UPLINK CONFIRMED";
-    return "PIXY // AUTONOMOUS STANDBY";
-  }, [
-    errorMoodActive,
-    hoveredPillNDC,
-    inputFocused,
-    isActivelySpeaking,
-    isThinking,
-    step,
-    telemetryOverride,
-  ]);
 
   const progressRatio = useMemo(() => {
     if (step === "complete") return 1;
@@ -755,10 +689,10 @@ export function PixyStudioExperience() {
       ? "error"
       : reactiveMood === "thinking"
         ? "thinking"
-        : reactiveMood === "complete"
-          ? "complete"
-          : reactiveMood === "scope"
-            ? "scope"
+        : reactiveMood === "delighted"
+          ? "delighted"
+          : reactiveMood === "budget"
+            ? "budget"
             : "default";
 
   return (
@@ -774,10 +708,10 @@ export function PixyStudioExperience() {
       <div className="pixy-studio-spotlight pointer-events-none absolute inset-0 z-[1]" />
       <div className="pixy-studio-floor pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-[26vh]" />
 
-      {/* Layer 1: GPU-Optimized 3D Pixy Bot Rig with 15 Blender Skeletal Actions & Hardware Sensor Modules */}
+      {/* Layer 1: Autonomous & Touch-Responsive 3D Pixy with Full Emotional Expressions */}
       <PixyStudioStage
         mood={reactiveMood}
-        emotion={activeOpticState}
+        emotion={activeEmotion}
         gazeMode={gazeMode}
         inputTargetNDC={inputTargetNDC}
         hoveredPillNDC={hoveredPillNDC}
@@ -785,12 +719,11 @@ export function PixyStudioExperience() {
         gestureEvent={gestureEvent}
         typingNodId={typingNodId}
         visemeRef={visemeRef}
-        onModuleInteract={handlePixyModuleInteract}
-        onActiveActionChange={setActiveBotAction}
+        onTouchZone={handlePixyTouchZone}
       />
 
       {/* Layer 2: Left-Anchored Two-Slot Editorial Dialogue & Minimal Controls */}
-      <div className="pointer-events-none relative z-10 flex h-full w-full flex-col justify-end lg:justify-center px-6 pb-28 pt-24 sm:px-12 md:px-16 lg:px-[56px] lg:pb-16">
+      <div className="pointer-events-none relative z-10 flex h-full w-full flex-col justify-end lg:justify-center px-6 pb-24 pt-24 sm:px-12 md:px-16 lg:px-[56px] lg:pb-14">
         <div className="w-full max-w-[600px] lg:max-w-[545px] xl:max-w-[600px]">
           <DialogueStack
             previousLine={previousLine}
@@ -820,8 +753,7 @@ export function PixyStudioExperience() {
                       onPillHoverNDC={setHoveredPillNDC}
                       onCopyEmailSfx={() => {
                         playSfx("copy");
-                        fireBotAction("affirm_lock");
-                        flashTelemetry("CLIPBOARD // HELLO@PIXENOX.COM COPIED");
+                        fireGesture("wink");
                       }}
                       onSelect={(choice) => {
                         playSfx("click");
@@ -853,8 +785,8 @@ export function PixyStudioExperience() {
                       onClearError={clearValidationError}
                       onHoverSfx={() => playSfx("hover")}
                       validate={(val) => {
-                        if (!val) return "Enter your name to initialize session";
-                        if (val.length < 2) return "At least 2 characters required";
+                        if (!val) return "Tell Pixy your name first";
+                        if (val.length < 2) return "At least 2 characters, don't be shy";
                         return null;
                       }}
                       onSubmit={(name) => {
@@ -895,8 +827,8 @@ export function PixyStudioExperience() {
                       onClearError={clearValidationError}
                       onHoverSfx={() => playSfx("hover")}
                       validate={(comp, role) => {
-                        if (!comp) return "Company or venture name required";
-                        if (!role) return "Role or title required";
+                        if (!comp) return "Company or project name required";
+                        if (!role) return "Let Pixy know your role too";
                         return null;
                       }}
                       onSubmit={(company, jobTitle) => {
@@ -935,7 +867,7 @@ export function PixyStudioExperience() {
 
                   {step === "project" && (
                     <MinimalProjectInput
-                      placeholder="What system are we engineering together? Share your architecture or challenge…"
+                      placeholder="What are we building together? Share your idea or challenge…"
                       initialValue={formData.projectDescription}
                       initialFile={formData.uploadedFile}
                       errorMessage={validationError}
@@ -964,7 +896,7 @@ export function PixyStudioExperience() {
                       secondType="tel"
                       initialFirst={formData.email}
                       initialSecond={formData.phone}
-                      submitLabel="Transmit to Pixenox"
+                      submitLabel="Send to Pixenox"
                       errorMessage={validationError}
                       onFocusChange={handleInputFocusChange}
                       onTypingPulse={handleUserKeystroke}
@@ -992,8 +924,7 @@ export function PixyStudioExperience() {
                         onPillHoverNDC={setHoveredPillNDC}
                         onCopyEmailSfx={() => {
                           playSfx("copy");
-                          fireBotAction("affirm_lock");
-                          flashTelemetry("CLIPBOARD // HELLO@PIXENOX.COM COPIED");
+                          fireGesture("wink");
                         }}
                         onSelect={(choice) => {
                           playSfx("click");
@@ -1025,17 +956,10 @@ export function PixyStudioExperience() {
         </div>
       </div>
 
-      {/* Layer 3: Studio Perimeter Chrome + Interactive Bot Telemetry & Action Dock */}
+      {/* Layer 3: Clean Locomotive Studio Perimeter Chrome ONLY */}
       <CircularBackButton
         visible={historyDepth > 0 && step !== "careers_redirect"}
         onClick={handleBack}
-        onHoverSfx={() => playSfx("hover")}
-      />
-
-      <BotActionCommandDock
-        statusLabel={liveStatusLabel}
-        activeAction={activeBotAction}
-        onTriggerAction={handleDockCommand}
         onHoverSfx={() => playSfx("hover")}
       />
 

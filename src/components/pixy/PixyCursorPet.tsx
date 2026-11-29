@@ -5,11 +5,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-/**
- * Lightweight Global Pixy AI Bot Companion Launcher.
- * Sleeps at 0% CPU when pointer stops moving and uses GPU-composited transforms
- * instead of continuous multi-layer CSS drop-shadow filter repaints.
- */
 export function PixyCursorPet() {
   const pathname = usePathname();
   const [isHovered, setIsHovered] = useState(false);
@@ -28,25 +23,16 @@ export function PixyCursorPet() {
     setIsMounted(true);
   }, []);
 
-  const stepTilt = useCallback(function tick() {
-    const dx = targetRotateX.current - currentRotateX.current;
-    const dy = targetRotateY.current - currentRotateY.current;
-
-    currentRotateX.current += dx * 0.12;
-    currentRotateY.current += dy * 0.12;
+  const animate = useCallback(() => {
+    // Smooth lerp
+    currentRotateX.current += (targetRotateX.current - currentRotateX.current) * 0.1;
+    currentRotateY.current += (targetRotateY.current - currentRotateY.current) * 0.1;
 
     if (cardRef.current) {
-      cardRef.current.style.transform = `perspective(600px) rotateX(${currentRotateX.current.toFixed(
-        2
-      )}deg) rotateY(${currentRotateY.current.toFixed(2)}deg)`;
+      cardRef.current.style.transform = `perspective(600px) rotateX(${currentRotateX.current.toFixed(2)}deg) rotateY(${currentRotateY.current.toFixed(2)}deg)`;
     }
 
-    if (Math.abs(dx) > 0.04 || Math.abs(dy) > 0.04) {
-      rafId.current = requestAnimationFrame(tick);
-    } else {
-      // Settle cleanly & pause RAF loop at 0% idle CPU
-      rafId.current = 0;
-    }
+    rafId.current = requestAnimationFrame(animate);
   }, []);
 
   useEffect(() => {
@@ -59,31 +45,28 @@ export function PixyCursorPet() {
       const deltaX = (e.clientX - centerX) / (window.innerWidth || 1);
       const deltaY = (e.clientY - centerY) / (window.innerHeight || 1);
 
-      targetRotateY.current = Math.max(-15, Math.min(15, deltaX * 34));
-      targetRotateX.current = Math.max(-12, Math.min(12, -deltaY * 26));
-
-      if (rafId.current === 0) {
-        rafId.current = requestAnimationFrame(stepTilt);
-      }
+      // Smooth subtle 3D tilt: Y (left/right) max ±18deg, X (up/down) max ±14deg
+      targetRotateY.current = Math.max(-18, Math.min(18, deltaX * 40));
+      targetRotateX.current = Math.max(-14, Math.min(14, -deltaY * 30));
     };
 
     window.addEventListener("mousemove", handleMouseMove, { passive: true });
+    rafId.current = requestAnimationFrame(animate);
+
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);
-      if (rafId.current !== 0) {
-        cancelAnimationFrame(rafId.current);
-        rafId.current = 0;
-      }
+      cancelAnimationFrame(rafId.current);
     };
-  }, [stepTilt]);
+  }, [animate]);
 
   if (!isMounted) return null;
+  // Don't show on the full-screen Pixy experience page
   if (pathname === "/contact/pixy") return null;
 
   return (
     <aside
       ref={containerRef}
-      aria-label="Pixy AI Studio Bot"
+      aria-label="Pixy AI Companion"
       className="fixed bottom-6 right-6 sm:bottom-8 sm:right-8 z-50 pointer-events-auto select-none"
       style={{
         position: "fixed",
@@ -95,69 +78,70 @@ export function PixyCursorPet() {
       <Link
         href="/contact/pixy"
         className="group relative block focus:outline-none"
-        aria-label="Launch Pixy AI Studio"
+        aria-label="Talk to Pixy AI"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
       >
-        {/* Telemetry Tooltip on Hover */}
+        {/* Tooltip on hover */}
         <AnimatePresence>
           {isHovered && (
             <motion.div
-              initial={{ opacity: 0, x: 8, scale: 0.94 }}
+              initial={{ opacity: 0, x: 8, scale: 0.92 }}
               animate={{ opacity: 1, x: -12, scale: 1 }}
-              exit={{ opacity: 0, x: 8, scale: 0.94 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
+              exit={{ opacity: 0, x: 8, scale: 0.92 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
               style={{
                 position: "absolute",
                 right: "100%",
                 top: "50%",
                 transform: "translateY(-50%)",
                 whiteSpace: "nowrap",
-                borderRadius: "9999px",
-                border: "1px solid rgba(168, 85, 247, 0.45)",
-                background: "rgba(12, 9, 22, 0.94)",
-                padding: "7px 14px",
-                fontSize: "11px",
-                fontFamily: "monospace",
-                letterSpacing: "0.12em",
-                textTransform: "uppercase",
+                borderRadius: "12px",
+                border: "1px solid rgba(244, 63, 94, 0.4)",
+                background: "rgba(15, 8, 18, 0.94)",
+                padding: "8px 14px",
+                fontSize: "13px",
                 fontWeight: 600,
-                color: "#f3e8ff",
-                boxShadow: "0 8px 24px rgba(126, 34, 206, 0.32)",
-                backdropFilter: "blur(10px)",
+                color: "#fbcfe8",
+                boxShadow: "0 8px 24px rgba(244, 63, 94, 0.3)",
+                backdropFilter: "blur(12px)",
                 pointerEvents: "none",
               }}
             >
-              Pixy // System Online
+              Talk to Pixy
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* GPU-Composited Radial Telemetry Aura (static blur, opacity-only transition) */}
+        {/* Ambient Radial Backlight Portal */}
         <div
           style={{
             position: "absolute",
-            inset: "-24px",
+            inset: "-28px",
             borderRadius: "50%",
             background:
-              "radial-gradient(circle at 50% 45%, rgba(168, 85, 247, 0.50) 0%, rgba(126, 34, 206, 0.28) 45%, transparent 74%)",
-            filter: "blur(16px)",
-            opacity: isHovered ? 1 : 0.72,
-            transition: "opacity 0.25s ease",
+              "radial-gradient(circle at 50% 45%, rgba(168, 85, 247, 0.52) 0%, rgba(244, 63, 94, 0.35) 40%, rgba(124, 58, 237, 0.16) 65%, transparent 75%)",
+            filter: "blur(20px)",
+            opacity: isHovered ? 1 : 0.78,
+            transition: "opacity 0.3s ease",
             pointerEvents: "none",
           }}
         />
 
-        {/* Stabilized Magnetic Hover Bot Icon (transform-only animation, zero per-frame filter repaint) */}
+        {/* Floating Animated Avatar with Crisp Edge Contour */}
         <motion.div
           ref={cardRef}
           animate={{
-            y: [0, -6, 0],
-            scale: isHovered ? 1.06 : 1,
+            y: [0, -8, 0],
+            scale: isHovered ? 1.08 : 1,
+            filter: isHovered
+              ? "drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 3px rgba(244, 63, 94, 0.95)) drop-shadow(0 0 16px rgba(168, 85, 247, 0.8)) drop-shadow(0 0 28px rgba(244, 63, 94, 0.5))"
+              : "drop-shadow(0 0 1px rgba(255, 255, 255, 0.7)) drop-shadow(0 0 2px rgba(244, 63, 94, 0.85)) drop-shadow(0 0 12px rgba(168, 85, 247, 0.55)) drop-shadow(0 0 20px rgba(244, 63, 94, 0.3))",
           }}
           transition={{
-            y: { duration: 3.6, repeat: Infinity, ease: "easeInOut" },
-            scale: { duration: 0.18, ease: "easeOut" },
+            y: { duration: 3.5, repeat: Infinity, ease: "easeInOut" },
+            scale: { duration: 0.2, ease: "easeOut" },
+            filter: { duration: 0.25 },
           }}
           style={{
             position: "relative",
@@ -165,13 +149,12 @@ export function PixyCursorPet() {
             cursor: "pointer",
             transformOrigin: "center center",
             willChange: "transform",
-            filter: "drop-shadow(0 6px 14px rgba(139, 92, 246, 0.45))",
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/pixy.png"
-            alt="Pixy AI Studio Bot"
+            alt="Pixy AI Companion"
             style={{
               width: "100%",
               height: "auto",

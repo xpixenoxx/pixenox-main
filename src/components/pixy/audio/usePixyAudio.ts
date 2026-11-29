@@ -519,7 +519,6 @@ export function usePixyAudio({
   const sessionCounterRef = useRef(0);
   const isPlayingRealAudioRef = useRef(false);
   const blockedLineRef = useRef<string | null>(null);
-  const wakeVisemeLoopRef = useRef<(() => void) | null>(null);
 
   const ensureAudioContext = useCallback((): AudioContext | null => {
     if (typeof window === "undefined") return null;
@@ -656,7 +655,6 @@ export function usePixyAudio({
           acoustic,
           phonemes,
         };
-        wakeVisemeLoopRef.current?.();
 
         const done = new Promise<void>((resolve) => {
           source.onended = () => {
@@ -990,17 +988,6 @@ export function usePixyAudio({
 
       energyRef.current = cur.energy;
 
-      const isActiveViseme =
-        isPlayingRealAudioRef.current ||
-        cur.energy > 0 ||
-        cur.aa > 0 ||
-        cur.oh > 0 ||
-        cur.ee > 0 ||
-        cur.mbp > 0 ||
-        cur.fv > 0 ||
-        cur.th > 0 ||
-        syntheticVisemeRef.current.energy > 0.003;
-
       if (stageElementRef?.current) {
         stageElementRef.current.style.setProperty(
           "--pixy-energy",
@@ -1008,25 +995,11 @@ export function usePixyAudio({
         );
       }
 
-      if (isActiveViseme) {
-        raf = requestAnimationFrame(tick);
-      } else {
-        // Sleep viseme loop at 0% CPU until next spoken line or character pulse!
-        raf = 0;
-      }
-    };
-
-    wakeVisemeLoopRef.current = () => {
-      if (raf === 0) {
-        raf = requestAnimationFrame(tick);
-      }
+      raf = requestAnimationFrame(tick);
     };
 
     raf = requestAnimationFrame(tick);
-    return () => {
-      wakeVisemeLoopRef.current = null;
-      if (raf !== 0) cancelAnimationFrame(raf);
-    };
+    return () => cancelAnimationFrame(raf);
   }, [stageElementRef]);
 
   /** Character-level phonetic fallback ONLY when muted / autoplay-locked during Pixy's own speech */
@@ -1052,7 +1025,6 @@ export function usePixyAudio({
     } else {
       sv.energy *= 0.2; sv.aa = 0; sv.oh = 0; sv.ee = 0; sv.mbp = 0.32; sv.fv = 0; sv.th = 0;
     }
-    wakeVisemeLoopRef.current?.();
   }, []);
 
   const playSfx = useCallback(
@@ -1063,10 +1035,10 @@ export function usePixyAudio({
         | "error"
         | "delight"
         | "copy"
-        | "scan"
-        | "compute"
-        | "servo"
-        | "uplink"
+        | "wink"
+        | "giggle"
+        | "purr"
+        | "spin"
     ) => {
       if (!soundEnabledRef.current) return;
       const ctx = ensureAudioContext();
@@ -1100,64 +1072,60 @@ export function usePixyAudio({
         gain.connect(ctx.destination);
         osc.start(now);
         osc.stop(now + 0.085);
-      } else if (kind === "scan") {
-        // Precision optic radar sonar ping
-        [780, 1170].forEach((freq, idx) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = "sine";
-          const t0 = now + idx * 0.055;
-          osc.frequency.setValueAtTime(freq, t0);
-          osc.frequency.exponentialRampToValueAtTime(freq * 1.18, t0 + 0.09);
-          gain.gain.setValueAtTime(0.034, t0);
-          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(t0);
-          osc.stop(t0 + 0.13);
-        });
-      } else if (kind === "compute") {
-        // Multi-agent core synthesis harmonic pulse
-        [659.25, 987.77, 1318.5].forEach((freq, idx) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = "triangle";
-          const t0 = now + idx * 0.048;
-          osc.frequency.setValueAtTime(freq, t0);
-          gain.gain.setValueAtTime(0.032, t0);
-          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(t0);
-          osc.stop(t0 + 0.19);
-        });
-      } else if (kind === "servo") {
-        // Crisp mechanical actuator calibration lock
+      } else if (kind === "wink") {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(480, now);
-        osc.frequency.exponentialRampToValueAtTime(820, now + 0.065);
-        gain.gain.setValueAtTime(0.038, now);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(740, now);
+        osc.frequency.exponentialRampToValueAtTime(1480, now + 0.11);
+        gain.gain.setValueAtTime(0.045, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(now);
-        osc.stop(now + 0.09);
-      } else if (kind === "uplink") {
-        // Encrypted telemetry uplink lock chord
-        [587.33, 880, 1174.66, 1480].forEach((freq, idx) => {
+        osc.stop(now + 0.14);
+      } else if (kind === "giggle") {
+        [660, 880, 784, 1046.5].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          const t0 = now + idx * 0.065;
+          osc.frequency.setValueAtTime(freq, t0);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.12, t0 + 0.05);
+          gain.gain.setValueAtTime(0.04, t0);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.06);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + 0.065);
+        });
+      } else if (kind === "purr") {
+        [330, 495].forEach((freq) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.linearRampToValueAtTime(freq * 1.06, now + 0.22);
+          gain.gain.setValueAtTime(0.022, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        });
+      } else if (kind === "spin") {
+        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((freq, idx) => {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           osc.type = "sine";
           const t0 = now + idx * 0.05;
           osc.frequency.setValueAtTime(freq, t0);
           gain.gain.setValueAtTime(0.032, t0);
-          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.30);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
           osc.connect(gain);
           gain.connect(ctx.destination);
           osc.start(t0);
-          osc.stop(t0 + 0.32);
+          osc.stop(t0 + 0.3);
         });
       } else if (kind === "error") {
         [240, 175].forEach((freq, idx) => {

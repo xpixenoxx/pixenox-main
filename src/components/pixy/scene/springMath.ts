@@ -3,22 +3,20 @@ export type PixyReactiveMood =
   | "listening"
   | "thinking"
   | "speaking"
-  | "scope"
+  | "budget"
   | "error"
-  | "complete";
+  | "delighted";
 
-export type PixyBotOpticState =
-  | "online"
-  | "scanning"
-  | "computing"
-  | "presenting"
-  | "confirmed"
-  | "directive"
-  | "alert"
-  | "standby";
-
-/** Alias retained for clean prop compatibility */
-export type PixyEmotion = PixyBotOpticState;
+export type PixyEmotion =
+  | "welcoming"
+  | "flirty"
+  | "joy"
+  | "spin"
+  | "hurray"
+  | "curious"
+  | "sassy"
+  | "oops"
+  | "neutral";
 
 export type PixyGazeMode = "cursor" | "input" | "camera";
 
