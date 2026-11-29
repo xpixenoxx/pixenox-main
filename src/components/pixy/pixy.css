@@ -147,6 +147,7 @@
   --spot-2-b: 28;
 }
 
+.pixy-studio-root[data-mood="complete"] .pixy-studio-spotlight,
 .pixy-studio-root[data-mood="delighted"] .pixy-studio-spotlight {
   --spot-r: 216;
   --spot-g: 110;
@@ -156,6 +157,7 @@
   --spot-2-b: 234;
 }
 
+.pixy-studio-root[data-mood="scope"] .pixy-studio-spotlight,
 .pixy-studio-root[data-mood="budget"] .pixy-studio-spotlight {
   --spot-r: 147;
   --spot-g: 51;

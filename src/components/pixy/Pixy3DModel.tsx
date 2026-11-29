@@ -87,7 +87,10 @@ function PixyModel({ state }: PixyModelProps) {
   }, [clonedScene]);
 
   // Find head and eye bones/objects in the model
-  const { headBone, eyeBones } = useMemo(() => {
+  const { headBone, eyeBones } = useMemo((): {
+    headBone: THREE.Object3D | null;
+    eyeBones: THREE.Object3D[];
+  } => {
     let head: THREE.Object3D | null = null;
     const eyes: THREE.Object3D[] = [];
 
@@ -100,19 +103,8 @@ function PixyModel({ state }: PixyModelProps) {
       }
     });
 
-    // Log found bones for debugging (only in dev)
-    if (typeof window !== "undefined") {
-      console.log("[Pixy3D] Head bone:", head?.name ?? "NOT FOUND (will use pivot-based head rotation)");
-      console.log("[Pixy3D] Eye bones:", eyes.map((e) => e.name).join(", ") || "NONE");
-      // Also log all bone names for reference
-      const allNames: string[] = [];
-      clonedScene.traverse((child) => {
-        if (child.name) allNames.push(child.name);
-      });
-      console.log("[Pixy3D] All object names in model:", allNames.join(", "));
-    }
-
-    return { headBone: head, eyeBones: eyes };
+    const resolvedHead = head as THREE.Object3D | null;
+    return { headBone: resolvedHead, eyeBones: eyes };
   }, [clonedScene]);
 
   // Store original rotations so we apply deltas, not absolutes
@@ -281,80 +273,48 @@ function MouseTracker() {
 function Pixy3DCanvas({ state }: { state: AvatarState }) {
   return (
     <Canvas
+      dpr={[1, 1.5]}
       camera={{ position: [0, 0.2, 5.5], fov: 55 }}
       style={{ background: "transparent" }}
       gl={{
         alpha: true,
         antialias: true,
+        stencil: false,
         powerPreference: "high-performance",
       }}
       onCreated={({ gl }) => {
-        // Force the canvas element to be transparent
         gl.setClearColor(0x000000, 0);
         gl.domElement.style.background = "transparent";
       }}
     >
-      {/* Mouse tracking helper */}
       <MouseTracker />
 
-      {/* Lighting — tuned to reveal subtle surface details and separate from dark background */}
-      <ambientLight intensity={1.5} />
+      {/* Streamlined 4-light studio setup (replaces 11 redundant lights & shadow maps) */}
+      <ambientLight intensity={1.4} />
+      <directionalLight position={[5, 5, 5]} intensity={2.4} color="#fff5ee" />
+      <directionalLight position={[-3, 2, -2]} intensity={1.6} color="#c4b5fd" />
+      <pointLight position={[0, 2, -4]} intensity={3.0} color="#a855f7" />
 
-      {/* Main key light — top right, warm */}
-      <directionalLight
-        position={[5, 5, 5]}
-        intensity={2.5}
-        castShadow
-        color="#fff5ee"
-      />
-
-      {/* Fill light — left side, cool violet */}
-      <directionalLight
-        position={[-3, 2, -2]}
-        intensity={1.5}
-        color="#c4b5fd"
-      />
-
-      {/* Front face light — catches the mouth/lip line indent on glossy surface */}
-      <directionalLight
-        position={[0, 0.5, 4]}
-        intensity={2.0}
-        color="#e8dff5"
-      />
-
-      {/* Strong back/rim light to separate the dark character from the dark background */}
-      <pointLight position={[0, 2, -4]} intensity={3.5} color="#a855f7" />
-      <directionalLight position={[0, 0, -5]} intensity={2.5} color="#ff7a8a" />
-
-      {/* Under-chin fill — highlights the smile curve from below */}
-      <pointLight position={[0, -0.3, 2.5]} intensity={1.2} color="#ffffff" />
-
-      {/* Rim lights for glow effect */}
-      <pointLight position={[0, -2, 3]} intensity={1.5} color="#ff7a8a" />
-      <pointLight position={[2, 3, -1]} intensity={1.0} color="#f2c879" />
-
-      {/* Environment for reflections — inline lights instead of HDR preset to avoid CDN fetch failures */}
-      <Environment>
-        <ambientLight intensity={1.2} />
-        <directionalLight position={[5, 5, 5]} intensity={2.0} />
-        <directionalLight position={[-5, 3, -3]} intensity={1.5} color="#c4b5fd" />
+      <Environment resolution={128}>
+        <ambientLight intensity={1.1} />
+        <directionalLight position={[5, 5, 5]} intensity={1.8} />
+        <directionalLight position={[-5, 3, -3]} intensity={1.4} color="#c4b5fd" />
       </Environment>
 
-      {/* The 3D Pixy model with cursor tracking */}
       <Suspense fallback={null}>
         <PixyModel state={state} />
       </Suspense>
 
-      {/* Subtle ground shadow */}
       <ContactShadows
         position={[0, -2.4, 0]}
+        frames={1}
+        resolution={128}
         opacity={0.3}
         scale={6}
         blur={2.5}
         far={4}
       />
 
-      {/* Disable OrbitControls so cursor tracking works without interference */}
       <OrbitControls
         enabled={false}
         enablePan={false}
