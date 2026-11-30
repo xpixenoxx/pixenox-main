@@ -851,22 +851,83 @@
 }
 
 @media (max-width: 1024px) {
-  .uv3v2-nav { left: 72px; right: 28px; }
-  .uv3v2-nav__btn { padding: 7px 14px 9px 14px; font-size: 0.78rem; }
-  .uv3v2-body { grid-template-columns: 1fr; grid-template-rows: auto auto; }
-  .uvav2-arch__specs { grid-template-columns: 1fr; gap: 4px; }
+  .uv3v2-root {
+    position: relative;
+    inset: auto;
+    gap: 16px;
+  }
+  .uv3v2-nav {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px;
+  }
+  .uv3v2-nav::-webkit-scrollbar { display: none; }
+  .uv3v2-nav__btn {
+    padding: 8px 14px 10px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .uv3v2-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto;
+    gap: 18px;
+    padding: 0;
+  }
+  .uvav2-arch__specs { grid-template-columns: 1fr; gap: 6px; }
+  .uvav2-arch__spec {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .uvav2-arch__spec-v {
+    white-space: normal;
+    text-align: right;
+  }
+  .uv3v2-marquee-wrap {
+    padding: 12px 0;
+    margin-bottom: 0;
+  }
 }
 
 @media (max-width: 768px) {
-  .uv3v2-nav { left: 64px; right: 22.56px; top: 32px; overflow-x: auto; scrollbar-width: none; justify-content: flex-start; }
-  .uv3v2-nav::-webkit-scrollbar { display: none; }
-  .uv3v2-nav__btn { padding: 6px 12px 8px 12px; font-size: 0.74rem; white-space: nowrap; }
+  .uv3v2-root { gap: 14px; }
+  .uv3v2-nav__btn { padding: 8px 12px 10px; font-size: 0.76rem; min-height: 40px; }
   .uv3v2-nav__hint { display: none; }
-  .uv3v2-body { padding: 70px 22.56px 0 22.56px; }
-  .uv3v2-title { font-size: clamp(1.3rem, 5vw, 1.8rem); }
+  .uv3v2-body { padding: 0; gap: 16px; }
+  .uv3v2-title { font-size: clamp(1.45rem, 6vw, 1.85rem); }
+  .uv3v2-desc { font-size: 0.84rem; line-height: 1.55; }
+  .uv3v2-logo { max-width: 180px !important; }
+  .uvav2-arch { padding: 12px; gap: 10px; backdrop-filter: none; }
+  .uvav2-arch__stage { min-height: auto; padding: 4px 0; }
   .uvav2-schedule { flex-direction: column; align-items: flex-start; gap: 12px; }
-  .uvav2-clock { width: 64px; height: 64px; }
-  .uv3v2-marquee-wrap { padding: 10px 22.56px; margin-bottom: 84px; }
-  .uv3v2-platform__name { display: none; }
-  .uv3v2-platform { padding: 7px; }
+  .uvav2-clock { width: 56px; height: 56px; }
+  .uvav2-queue__item { flex-wrap: wrap; gap: 4px 8px; }
+  .uvav2-queue__meta { margin-left: 13px; width: 100%; }
+  .uv3v2-marquee-wrap { padding: 10px 0; margin-bottom: 0; }
+  .uv3v2-platform { padding: 5px 10px 5px 7px; font-size: 0.7rem; }
+}
+
+@media (max-width: 480px) {
+  .uvav2-arch__head { gap: 6px; }
+  .uvav2-arch__tag { font-size: 0.62rem; }
+  .uvav2-arch__badge { font-size: 0.58rem; padding: 2px 7px; }
+  .uvav2-arch__pipeline { padding: 6px 8px; gap: 4px; }
+  .uvav2-arch__node { font-size: 0.6rem; padding: 2px 6px; }
+  .uvav2-publish__row { gap: 8px; }
+  .uvav2-publish__label { width: 72px; font-size: 0.62rem; }
+  .uvav2-publish__proto { display: none; }
+  .uvav2-auto__bubble { max-width: 92%; font-size: 0.7rem; }
+  .uvav2-magic__pill { margin-left: 0; }
+  .uvav2-ins__label { width: 38px; font-size: 0.6rem; }
+  .uvav2-ins__value { min-width: 28px; font-size: 0.62rem; }
+  .uvav2-ins__trend { font-size: 0.54rem; padding: 1px 5px; }
+  .uvav2-ins__tip { font-size: 0.6rem; padding: 6px 8px; }
 }

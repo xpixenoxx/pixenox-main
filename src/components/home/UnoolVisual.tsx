@@ -163,14 +163,14 @@ function AutomateStage() {
         <div className="uvav2-auto__msg uvav2-auto__msg--in" style={{ '--msg-delay': '0s' } as React.CSSProperties}>
           <span className="uvav2-auto__avatar">DM</span>
           <div className="uvav2-auto__bubble uvav2-auto__bubble--in">
-            <span className="uvav2-auto__from">@alex_design · burst (3 msgs coalesced in 90s KV)</span>
-            How much for your agency setup?
+            <span className="uvav2-auto__from">@rohan_studio · 3 msgs grouped (90s buffer)</span>
+            Do you support custom domains and scheduled first comments?
           </div>
         </div>
         <div className="uvav2-auto__msg uvav2-auto__msg--ai" style={{ '--msg-delay': '0.4s' } as React.CSSProperties}>
           <div className="uvav2-auto__bubble uvav2-auto__bubble--ai">
-            <span className="uvav2-auto__ai-tag">✦ Quality Gate: 91/100 · Intent: 84 (Hot)</span>
-            Hey Alex — our custom stack starts at $4k. Want me to send the scope link?
+            <span className="uvav2-auto__ai-tag">✦ Gate 91/100 · High-intent</span>
+            Yes. Custom domains verify via 1.1.1.1 DoH and first comments queue 90s after publish. Want the setup doc?
           </div>
         </div>
       </div>
@@ -190,20 +190,20 @@ function MagicLinkStage() {
       <div className="uvav2-magic__card">
         <div className="uvav2-magic__header">
           <div className="uvav2-magic__avatar-wrap">
-            <div className="uvav2-magic__avatar">JD</div>
+            <div className="uvav2-magic__avatar">N</div>
             <div className="uvav2-magic__avatar-ring" />
           </div>
           <div className="uvav2-magic__identity">
-            <span className="uvav2-magic__name">Jane Doe</span>
-            <span className="uvav2-magic__role">Staff Architect · Pixenox</span>
+            <span className="uvav2-magic__name">Nadia</span>
+            <span className="uvav2-magic__role">Product Lead · Pixenox</span>
           </div>
           <div className="uvav2-magic__pill">
             <span className="uvav2-magic__cursor" />
             <span className="uvav2-magic__grey">unool.co/</span>
-            <span className="uvav2-magic__handle">janedoe</span>
+            <span className="uvav2-magic__handle">nadia</span>
           </div>
         </div>
-        <p className="uvav2-magic__tagline">Edge-cached via 1.1.1.1 DoH + UNOOL_EDGE_KV · 14 persona schemas</p>
+        <p className="uvav2-magic__tagline">Custom domain cached on UNOOL_EDGE_KV · 1.1.1.1 DoH verified</p>
         <div className="uvav2-magic__footer">
           <div className="uvav2-magic__links">
             {links.map((l, i) => (
@@ -239,7 +239,7 @@ function InsightsStage() {
         </div>
       ))}
       <div className="uvav2-ins__tip">
-        GapRecommender: Shift Tue/Thu cadence · Short-form hooks outperform static links 2.8×
+        Timing signal: Tue/Thu windows convert 2.8× higher on short-form hooks than link-only posts
       </div>
     </div>
   );
@@ -259,7 +259,7 @@ const FEATURES: Feature[] = [
     ],
     icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="15" height="15"><path d="M22 2L11 13"/><path d="M22 2L15 22L11 13L2 9L22 2Z"/></svg>,
     visual: <PublishStage />,
-    desc: 'Feature: Compose once and fan out format-validated text, video, and carousels across 26 isolated social adapters simultaneously.',
+    desc: 'Write once, validate text, video, and carousels against each network’s limits, and fan out across 26 adapters in parallel.',
   },
   {
     id: 'schedule',
@@ -274,7 +274,7 @@ const FEATURES: Feature[] = [
     ],
     icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="15" height="15"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
     visual: <ScheduleStage />,
-    desc: 'Feature: Plan single posts or full weekly narrative arcs with cascading platform offsets and human-paced delivery windows.',
+    desc: 'Queue single posts or multi-day release arcs with staggered platform offsets and randomized delivery windows.',
   },
   {
     id: 'automate',
@@ -284,12 +284,12 @@ const FEATURES: Feature[] = [
     pipeline: ['Webhook Event', 'Redis/KV Debounce', 'Voice Context', 'Quality & Stop Gate'],
     specs: [
       { label: 'DM Coalescing', value: 'Upstash Redis + Edge KV' },
-      { label: 'Anti-Slop Gate', value: 'Score ≥ 65 + Fact Check' },
+      { label: 'Reply Gate', value: 'Score ≥ 65 + Fact Check' },
       { label: 'Lead Triage', value: 'cold → vip_ready (0–100)' },
     ],
     icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="15" height="15"><path d="M12 2L2 7L12 12L22 7L12 2Z"/><path d="M2 17L12 22L22 17"/><path d="M2 12L12 17L22 12"/></svg>,
     visual: <AutomateStage />,
-    desc: 'Feature: Context-aware comment and DM replies grounded in your creator voice — coalescing rapid message bursts and qualifying buyers.',
+    desc: 'Reply to comments and DMs in your own voice, grouping rapid back-to-back messages and filtering low-signal spam.',
   },
   {
     id: 'magic',
@@ -304,7 +304,7 @@ const FEATURES: Feature[] = [
     ],
     icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="15" height="15"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg>,
     visual: <MagicLinkStage />,
-    desc: 'Feature: One canonical edge-cached hub with your bio, company, GitHub/LinkedIn/social profiles, and a built-in contact CTA.',
+    desc: 'One edge-cached profile hub on your own domain with your bio, social links, work, and direct contact routing.',
   },
   {
     id: 'insights',
@@ -319,7 +319,7 @@ const FEATURES: Feature[] = [
     ],
     icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="15" height="15"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>,
     visual: <InsightsStage />,
-    desc: 'Feature: Unified analytics across reach, views, and likes — paired with statistical confidence scoring on what to improve next.',
+    desc: 'Reach, views, and engagement normalized across networks, scored with confidence tiers so small samples don’t mislead you.',
   },
 ];
 
@@ -390,10 +390,10 @@ export default function UnoolVisual() {
 
         {/* LEFT (30% product framing + runtime primitives) */}
         <div className="uv3v2-text">
-          <h2 className="uv3v2-title">Unool <em>— Distributed Social Engine</em></h2>
+          <h2 className="uv3v2-title">Unool <em>Edge Social Engine</em></h2>
           <p className="uv3v2-desc">
-            Pixenox&apos;s edge-native distribution, AI engagement, and link-routing platform — compiled via
-            Vinext on Cloudflare Workers with isolated token cryptography and async queue orchestration.
+            Edge-native publishing, inbox automation, and custom-domain link routing built on Cloudflare Workers
+            with Vinext, per-isolate token encryption, and QStash queues.
           </p>
           <div className="uv3v2-stack" aria-label="Core runtime stack">
             {['Cloudflare Workers', 'Upstash QStash + Redis', 'Supabase RLS', 'AES-256-GCM', 'Workers KV + R2'].map((t) => (
