@@ -110,7 +110,7 @@ interface RiggedPixyActorProps extends PixyStudioStageProps {
 }
 
 const ERROR_DURATION_MS = 860;
-const WINK_DURATION_MS = 460; // Snappy robotic optic-shutter wink!
+const WINK_DURATION_MS = 540; // Snappy cheeky chevron wink matching reference motion!
 
 function evalWinkCurve(phase01: number): number {
   if (phase01 <= 0 || phase01 >= 1) return 0;
@@ -141,7 +141,7 @@ function RiggedPixyActor({
   pointerRef,
   reducedMotion,
 }: RiggedPixyActorProps) {
-  const { scene } = useGLTF("/models/pixy-studio.glb?v=9", false, false);
+  const { scene } = useGLTF("/models/pixy-studio.glb?v=10", false, false);
   const { size } = useThree();
 
   // Bold, commanding hero scale on stage (~86% viewport height, cleanly clearing top nav & grounded on floor!)
@@ -172,6 +172,7 @@ function RiggedPixyActor({
     teethMorphs,
     gemUniforms,
     tongueMaterial,
+    lipMaterial,
   } = useMemo(() => {
     const cloned = cloneSkeleton(scene) as THREE.Group;
 
@@ -202,6 +203,19 @@ function RiggedPixyActor({
       uGemTint: { value: new THREE.Color("#a8329e") },
       uGemBoost: { value: 1.0 },
       uPupilScale: { value: 1.0 },
+      uEyeGazeL: { value: new THREE.Vector2(0, 0) },
+      uEyeGazeR: { value: new THREE.Vector2(0, 0) },
+      uEyeWide: { value: 0.0 },
+      uEyeBlink: { value: 0.0 },
+      uEyeHappy: { value: 0.0 },
+      uEyeWarm: { value: 0.0 },
+      uEyeHalfLid: { value: 0.0 },
+      uEyeHalfBlink: { value: 0.0 },
+      uEyeSassy: { value: 0.0 },
+      uEyeWorried: { value: 0.0 },
+      uEyeWinkL: { value: 0.0 },
+      uEyeWinkR: { value: 0.0 },
+      uEyeQuiver: { value: 0.0 },
       uChestLogoTex: { value: placeholderLogoTex as THREE.Texture },
       uChestLogoBoost: { value: 1.0 },
     };
@@ -319,43 +333,62 @@ function RiggedPixyActor({
       envMapIntensity: 0.32,
     });
 
-    // Crisp Carved Obsidian-Plum Smile Rim (clean silver-lavender lip edge, zero muddy blotches!)
+    // Sleek Smoked-Amethyst Mouth Rim with subtle luminous orchid outline (matches video charm cleanly!)
     const lipCarbonMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color("#13071e"),
-      roughness: 0.16,
-      metalness: 0.35,
-      ior: 1.56,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.08,
-      specularColor: new THREE.Color("#f3e8ff"),
-      envMapIntensity: 0.85,
+      color: new THREE.Color("#140721"),
+      emissive: new THREE.Color("#a8329e"),
+      emissiveIntensity: 0.42,
+      roughness: 0.28,
+      metalness: 0.16,
+      ior: 1.52,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.25,
+      specularColor: new THREE.Color("#d8b4fe"),
+      envMapIntensity: 0.32,
     });
 
     const crystalGemEyeMat = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color("#060109"),
-      roughness: 0.03,
+      roughness: 0.08,
       metalness: 0.02,
       ior: 1.77, // Corundum / Sapphire-Amethyst crystal refractive index
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.02,
-      envMapIntensity: 0.20,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 0.16,
     });
+
+    crystalGemEyeMat.customProgramCacheKey = () => "pixy-crystal-gem-v10";
 
     crystalGemEyeMat.onBeforeCompile = (shader) => {
       shader.uniforms.uGemTint = sharedGemUniforms.uGemTint;
       shader.uniforms.uGemBoost = sharedGemUniforms.uGemBoost;
       shader.uniforms.uPupilScale = sharedGemUniforms.uPupilScale;
+      shader.uniforms.uEyeGazeL = sharedGemUniforms.uEyeGazeL;
+      shader.uniforms.uEyeGazeR = sharedGemUniforms.uEyeGazeR;
+      shader.uniforms.uEyeWide = sharedGemUniforms.uEyeWide;
+      shader.uniforms.uEyeBlink = sharedGemUniforms.uEyeBlink;
+      shader.uniforms.uEyeHappy = sharedGemUniforms.uEyeHappy;
+      shader.uniforms.uEyeWarm = sharedGemUniforms.uEyeWarm;
+      shader.uniforms.uEyeHalfLid = sharedGemUniforms.uEyeHalfLid;
+      shader.uniforms.uEyeHalfBlink = sharedGemUniforms.uEyeHalfBlink;
+      shader.uniforms.uEyeSassy = sharedGemUniforms.uEyeSassy;
+      shader.uniforms.uEyeWorried = sharedGemUniforms.uEyeWorried;
+      shader.uniforms.uEyeWinkL = sharedGemUniforms.uEyeWinkL;
+      shader.uniforms.uEyeWinkR = sharedGemUniforms.uEyeWinkR;
+      shader.uniforms.uEyeQuiver = sharedGemUniforms.uEyeQuiver;
 
       shader.vertexShader = shader.vertexShader
         .replace(
           "#include <common>",
           `#include <common>
-           varying vec3 vGemLocalPos;`
+           varying vec3 vGemLocalPos;
+           varying float vEyeSide;`
         )
         .replace(
           "#include <begin_vertex>",
           `#include <begin_vertex>
            float eyeSign = position.x >= 0.0 ? 1.0 : -1.0;
+           vEyeSide = eyeSign;
            vGemLocalPos = vec3(
              (position.x - eyeSign * 0.1058) / 0.0397,
              (position.y - 0.1500) / 0.0450,
@@ -368,20 +401,86 @@ function RiggedPixyActor({
           "#include <common>",
           `#include <common>
            varying vec3 vGemLocalPos;
+           varying float vEyeSide;
            uniform vec3 uGemTint;
            uniform float uGemBoost;
-           uniform float uPupilScale;`
+           uniform float uPupilScale;
+           uniform vec2 uEyeGazeL;
+           uniform vec2 uEyeGazeR;
+           uniform float uEyeWide;
+           uniform float uEyeBlink;
+           uniform float uEyeHappy;
+           uniform float uEyeWarm;
+           uniform float uEyeHalfLid;
+           uniform float uEyeHalfBlink;
+           uniform float uEyeSassy;
+           uniform float uEyeWorried;
+           uniform float uEyeWinkL;
+           uniform float uEyeWinkR;
+           uniform float uEyeQuiver;
+
+           float sdEyeSeg(vec2 p, vec2 a, vec2 b) {
+             vec2 pa = p - a, ba = b - a;
+             float h = clamp(dot(pa, ba) / max(1e-5, dot(ba, ba)), 0.0, 1.0);
+             return length(pa - ba * h);
+           }`
         )
         .replace(
           "#include <emissivemap_fragment>",
           `#include <emissivemap_fragment>
            vec2 gp = vGemLocalPos.xy;
            float gr = length(gp);
+           float socketMask = 1.0 - smoothstep(0.86, 0.97, gr);
 
-           // Nearest-seed Voronoi over a true 10-fold Brilliant-Cut Gemstone lattice:
-           // Seed 0 = central octagonal dark-velvet pupil table;
-           // Seeds 1..10 = inner star facets; Seeds 11..20 = outer staggered kite/bezel facets.
-           float d1 = (gr / max(0.75, uPupilScale)) * 1.02;
+           // innerX > 0 always points toward nose bridge; < 0 toward outer temple
+           float innerX = -vEyeSide * gp.x;
+           float winkVal = vEyeSide > 0.0 ? uEyeWinkL : uEyeWinkR;
+           float otherWink = vEyeSide > 0.0 ? uEyeWinkR : uEyeWinkL;
+           vec2 eyeGaze = vEyeSide > 0.0 ? uEyeGazeL : uEyeGazeR;
+
+           vec2 qgp = gp + vec2(uEyeQuiver * 0.028, 0.0);
+
+           // 1) Dynamic Video-Matched Open / Sculpted Eye Aperture (squash/stretch + lid cuts)
+           float blinkSquash = clamp(uEyeBlink * 1.25, 0.0, 1.0);
+           float happySquash = clamp(uEyeHappy * 1.15, 0.0, 1.0);
+           float rx = mix(0.76, 0.85, uEyeWide) * (1.0 + 0.08 * blinkSquash) * (1.0 - 0.03 * uEyeHalfLid);
+           float ry = mix(0.78, 0.91, uEyeWide) * (1.0 - 0.78 * blinkSquash) * (1.0 - 0.70 * happySquash);
+           float cy = -0.20 * blinkSquash + 0.12 * happySquash - 0.04 * uEyeHalfLid;
+
+           vec2 ep = vec2(qgp.x / max(0.25, rx), (qgp.y - cy) / max(0.10, ry));
+           float dOval = length(ep) - 1.0;
+
+           // Upper eyelid shaping: flat Half-Lid, inward Sassy wedge (\\ /), outer-droop Worried (/ \\)
+           float halfCeil = mix(0.95, 0.14, uEyeHalfLid);
+           halfCeil = mix(halfCeil, -0.02, uEyeHalfBlink);
+           float sassyCeil = mix(0.95, 0.18 - 0.40 * innerX, uEyeSassy);
+           float worriedCeil = mix(0.95, 0.18 + 0.36 * innerX, uEyeWorried);
+           float topCeil = min(halfCeil, min(sassyCeil, worriedCeil));
+           float dTop = (qgp.y - topCeil) * 1.45;
+
+           // Lower cheek lift: warm welcoming smize / opposite-eye happy dome during wink / half-lid blink
+           float warmLift = max(uEyeWarm * 0.72, otherWink);
+           float botFloor = -0.82 + (0.68 * warmLift) * (1.0 - 0.34 * qgp.x * qgp.x);
+           botFloor = mix(botFloor, -0.09, uEyeHalfBlink);
+           botFloor = max(botFloor, mix(-0.88, -0.44 + 0.12 * innerX, uEyeSassy));
+           float dBot = (botFloor - qgp.y) * 1.45;
+
+           float dOpen = max(dOval, max(dTop, dBot));
+           float arcBlend = clamp(
+             max(max(smoothstep(0.42, 0.84, uEyeBlink), smoothstep(0.38, 0.80, uEyeHappy)),
+                 max(smoothstep(0.45, 0.84, uEyeHalfBlink), smoothstep(0.24, 0.60, winkVal))),
+             0.0, 1.0
+           );
+           float openMask = (1.0 - smoothstep(-0.07, 0.04, dOpen)) * (1.0 - arcBlend) * socketMask;
+
+           // Keep jewel color deeply saturated in linear space so ACES never washes it out to pale white/blue!
+           vec3 richGem = pow(clamp(uGemTint, 0.01, 1.0), vec3(1.18));
+
+           // 2) Brilliant-Cut 10-Fold Voronoi Crystal Facets + Gaze-Tracked Octagonal Pupil
+           float pupilDrop = -0.18 * max(uEyeHalfLid, max(uEyeSassy, uEyeWorried)) + 0.12 * otherWink;
+           vec2 gpFacet = (qgp - vec2(0.0, cy * 0.45 + pupilDrop)) - eyeGaze * 0.28;
+           float fr = length(gpFacet);
+           float d1 = (fr / max(0.72, uPupilScale)) * 1.02;
            float d2 = 99.0;
            vec2 bestSeed = vec2(0.0);
            float bestId = 0.0;
@@ -390,7 +489,7 @@ function RiggedPixyActor({
              float fi = float(i);
              float a1 = fi * 0.62831853;
              vec2 s1 = vec2(cos(a1), sin(a1)) * 0.50;
-             float dist1 = length(gp - s1);
+             float dist1 = length(gpFacet - s1);
              if (dist1 < d1) {
                d2 = d1;
                d1 = dist1;
@@ -402,7 +501,7 @@ function RiggedPixyActor({
 
              float a2 = (fi + 0.5) * 0.62831853;
              vec2 s2 = vec2(cos(a2), sin(a2)) * 0.77;
-             float dist2 = length(gp - s2);
+             float dist2 = length(gpFacet - s2);
              if (dist2 < d1) {
                d2 = d1;
                d1 = dist2;
@@ -414,15 +513,11 @@ function RiggedPixyActor({
            }
 
            float edgeBevel = smoothstep(0.0, 0.026, d2 - d1);
-           float socketMask = 1.0 - smoothstep(0.84, 0.96, gr);
-
-           // Keep jewel color deeply saturated in linear space so ACES never washes it out to pale white/blue!
-           vec3 richGem = pow(clamp(uGemTint, 0.01, 1.0), vec3(1.18));
 
            vec3 gemRadiance = vec3(0.0);
            if (bestId < 0.5) {
              // Deep velvet-plum octagonal pupil center (#260622)
-             float coreGrad = smoothstep(0.34, 0.0, gr);
+             float coreGrad = smoothstep(0.34, 0.0, fr);
              vec3 pupilDark = mix(vec3(0.032, 0.002, 0.030), vec3(0.005, 0.0004, 0.008), coreGrad);
              float tableEdge = (1.0 - smoothstep(0.0, 0.028, d2 - d1)) * 0.16;
              gemRadiance = pupilDark + richGem * tableEdge;
@@ -457,8 +552,49 @@ function RiggedPixyActor({
              gemRadiance = facetCol * uGemBoost;
            }
 
+           // Subtle luminous bevel along shaped eyelid aperture edge
+           float apertureRim = smoothstep(-0.14, -0.03, dOpen) * (1.0 - smoothstep(-0.03, 0.03, dOpen)) * (1.0 - arcBlend) * socketMask;
+           gemRadiance += mix(richGem * 0.55, vec3(0.86, 0.52, 0.96), 0.45) * apertureRim * 0.42;
+
+           // 3) Luminous Expressive Video-Matched Eye Arcs (Blink U, Happy ^, Slit -, Cheeky < / >)
+           // 3a) Blink / Calm Downward U-arc
+           float xU = clamp(qgp.x / 0.74, -1.0, 1.0);
+           float yU = -0.22 + 0.34 * xU * xU;
+           float dU = length(vec2(qgp.x - xU * 0.74, qgp.y - yU));
+           float tU = 0.096 * (1.0 - 0.50 * xU * xU);
+           float mBlinkArc = (1.0 - smoothstep(tU - 0.028, tU + 0.028, dU)) * smoothstep(0.42, 0.84, uEyeBlink);
+           float cBlink = 1.0 - clamp(dU / max(0.02, tU), 0.0, 1.0);
+
+           // 3b) Happy / Delighted Upward Crescent Arc
+           float xH = clamp(qgp.x / 0.76, -1.0, 1.0);
+           float yH = 0.26 - 0.46 * xH * xH;
+           float dH = length(vec2(qgp.x - xH * 0.76, qgp.y - yH));
+           float tH = 0.118 * (1.0 - 0.50 * xH * xH);
+           float mHappyArc = (1.0 - smoothstep(tH - 0.028, tH + 0.028, dH)) * smoothstep(0.38, 0.80, uEyeHappy);
+           float cHappy = 1.0 - clamp(dH / max(0.02, tH), 0.0, 1.0);
+
+           // 3c) Half-Lid Periodic Blink Horizontal Slit
+           float xS = clamp(qgp.x / 0.72, -1.0, 1.0);
+           float dS = length(vec2(qgp.x - xS * 0.72, qgp.y + 0.05));
+           float tS = 0.070 * (1.0 - 0.36 * xS * xS);
+           float mSlitArc = (1.0 - smoothstep(tS - 0.024, tS + 0.024, dS)) * smoothstep(0.45, 0.84, uEyeHalfBlink);
+           float cSlit = 1.0 - clamp(dS / max(0.02, tS), 0.0, 1.0);
+
+           // 3d) Cheeky Inward Chevron Wink (< / >)
+           vec2 chevP = vec2(innerX, qgp.y);
+           float dChev = min(
+             sdEyeSeg(chevP, vec2(0.34, 0.0), vec2(-0.38, 0.34)),
+             sdEyeSeg(chevP, vec2(0.34, 0.0), vec2(-0.38, -0.34))
+           );
+           float mWinkArc = (1.0 - smoothstep(0.068, 0.115, dChev)) * smoothstep(0.24, 0.60, winkVal);
+           float cWink = 1.0 - clamp(dChev / 0.112, 0.0, 1.0);
+
+           float arcMask = clamp(max(max(mBlinkArc, mHappyArc), max(mSlitArc, mWinkArc)), 0.0, 1.0) * socketMask;
+           float arcCore = max(max(cBlink * mBlinkArc, cHappy * mHappyArc), max(cSlit * mSlitArc, cWink * mWinkArc));
+           vec3 arcColor = mix(richGem * 0.72, vec3(0.92, 0.62, 0.99), smoothstep(0.15, 0.85, arcCore)) * (0.95 + 0.25 * uGemBoost);
+
            diffuseColor.rgb = vec3(0.005, 0.001, 0.008);
-           totalEmissiveRadiance += gemRadiance * socketMask;`
+           totalEmissiveRadiance += gemRadiance * openMask + arcColor * arcMask;`
         );
     };
 
@@ -510,6 +646,8 @@ function RiggedPixyActor({
             });
           }
         } else if (mesh.name.includes("Pixy_Eyelids")) {
+          // Superseded by video-matched SDF + Crystal Gemstone eyelid/arc shader on Pixy_Eyeball_L/R
+          mesh.visible = false;
           mesh.material = eyelidObsidianMat;
           lids = mesh;
           if (mesh.morphTargetDictionary) {
@@ -534,6 +672,8 @@ function RiggedPixyActor({
             });
           }
         } else if (mesh.name.includes("Pixy_Teeth")) {
+          // Keep teeth hidden for clean sleek bot mouth aesthetics matching the reference video
+          mesh.visible = false;
           mesh.material = thMat;
           teeth = mesh;
           if (mesh.morphTargetDictionary) {
@@ -577,6 +717,7 @@ function RiggedPixyActor({
       teethMorphs: teethDict,
       gemUniforms: sharedGemUniforms,
       tongueMaterial: tMat,
+      lipMaterial: lipCarbonMat,
     };
   }, [scene]);
 
@@ -751,6 +892,10 @@ function RiggedPixyActor({
     nextBlinkAt: 2.6,
     blinkProgress: -1,
     doubleBlinkQueued: false,
+  });
+  const halfBlinkState = useRef({
+    nextBlinkAt: 2.2,
+    blinkProgress: -1,
   });
   const idleScanner = useRef({
     nextScanAt: 5.5,
@@ -1696,12 +1841,91 @@ function RiggedPixyActor({
     }
 
     // -------------------------------------------------------
-    // 5. SLEEK BOT OPTIC SHUTTER EYELIDS (`Pixy_Eyelids`)
+    // 5. VIDEO-MATCHED EXPRESSIVE BOT EYES (SDF + Crystal Gem Shader)
     // -------------------------------------------------------
     const bl = blinkState.current;
+    const hbl = halfBlinkState.current;
+
+    const wWinkL = isWinking && winkSideRef.current === "L" ? winkCurve : 0;
+    const wWinkR = isWinking && winkSideRef.current === "R" ? winkCurve : 0;
+    const activeWinkMax = Math.max(wWinkL, wWinkR);
+
+    const ls = lidSprings.current;
+    const isJoyBurst =
+      isSensorPerked ||
+      liveEmotion === "hurray" ||
+      liveEmotion === "joy" ||
+      liveEmotion === "spin" ||
+      isAffirming ||
+      (isWaving && Math.sin(t * 2.8) > 0.45);
+    const wHappyCrescent = stepSpring1D(
+      ls.happyCrescent,
+      isJoyBurst ? (1 - activeWinkMax) : 0,
+      165,
+      14.5,
+      dt
+    );
+    const openEyeMask = (1 - activeWinkMax) * (1 - wHappyCrescent);
+
+    const wantHalfLid =
+      mood === "thinking" && computingStyle !== "budget_abacus"
+        ? 0.96
+        : liveEmotion === "flirty"
+          ? 0.56
+          : 0;
+    const wHalfLid = stepSpring1D(
+      ls.opticFocus,
+      wantHalfLid * openEyeMask,
+      125,
+      20.5,
+      dt
+    );
+
+    const wSassy = stepSpring1D(
+      ls.squint,
+      (liveEmotion === "sassy" ? 0.96 : 0) * openEyeMask,
+      170,
+      18,
+      dt
+    );
+    const wWelcomeWarm = stepSpring1D(
+      ls.welcomeWarm,
+      (liveEmotion === "welcoming" ? 0.72 : 0) * openEyeMask * (1 - wHalfLid),
+      110,
+      20,
+      dt
+    );
+    const wWorriedLid = stepSpring1D(
+      ls.worriedLid,
+      (liveEmotion === "oops" ? 0.98 : 0) * openEyeMask,
+      145,
+      21,
+      dt
+    );
+    const wWide = stepSpring1D(
+      ls.wide,
+      (isShowingUp && showupPhase < 0.22
+        ? 0.92
+        : isCheckingIn
+          ? 0.90
+          : hoveredPillNDC
+            ? 0.58
+            : liveEmotion === "curious" && mood !== "thinking"
+              ? 0.92
+              : 0) *
+      openEyeMask *
+      (1 - wHalfLid * 0.65),
+      175,
+      16.5,
+      dt
+    );
+
+    // Normal blink -> downward U-arc (⌣)
     if (
       bl.blinkProgress < 0 &&
       t >= bl.nextBlinkAt &&
+      wHappyCrescent < 0.35 &&
+      wHalfLid < 0.45 &&
       !isSensorPerked &&
       !isCheckingIn &&
       !isWinking &&
@@ -1711,113 +1935,81 @@ function RiggedPixyActor({
     }
     let blinkWeight = 0;
     if (bl.blinkProgress >= 0) {
-      bl.blinkProgress += dt / 0.13; // crisp mechanical shutter blink!
+      bl.blinkProgress += dt / 0.18;
       if (bl.blinkProgress >= 1) {
         bl.blinkProgress = -1;
         if (bl.doubleBlinkQueued) {
           bl.doubleBlinkQueued = false;
-          bl.nextBlinkAt = t + 0.10;
+          bl.nextBlinkAt = t + 0.11;
         } else {
-          bl.doubleBlinkQueued = Math.random() < 0.20;
-          bl.nextBlinkAt = t + 3.0 + Math.random() * 3.2;
+          bl.doubleBlinkQueued = Math.random() < 0.22;
+          bl.nextBlinkAt = t + 3.0 + Math.random() * 3.0;
         }
       } else {
-        blinkWeight = Math.sin(bl.blinkProgress * Math.PI);
+        blinkWeight = Math.pow(Math.sin(bl.blinkProgress * Math.PI), 0.72);
       }
     }
 
-    const wWinkL = isWinking && winkSideRef.current === "L" ? winkCurve : 0;
-    const wWinkR = isWinking && winkSideRef.current === "R" ? winkCurve : 0;
-    const activeWinkMax = Math.max(wWinkL, wWinkR);
-
-    const ls = lidSprings.current;
-    const tgtHappyCrescent = isSensorPerked ? 1.0 : 0.0;
-    const wHappyCrescent = stepSpring1D(
-      ls.happyCrescent,
-      tgtHappyCrescent * (1 - activeWinkMax),
-      125,
-      22.4,
-      dt
-    );
-    const openEyeMask = (1 - activeWinkMax) * (1 - wHappyCrescent);
-
-    const wSquint = stepSpring1D(
-      ls.squint,
-      (liveEmotion === "sassy" ? 0.65 : liveEmotion === "curious" && mood === "thinking" ? 0.34 : 0) *
-      openEyeMask,
-      115,
-      21.4,
-      dt
-    );
-    const wOpticFocus = stepSpring1D(
-      ls.opticFocus,
-      (liveEmotion === "flirty" ? 0.45 : 0) * openEyeMask,
-      110,
-      21,
-      dt
-    );
-    const wWelcomeWarm = stepSpring1D(
-      ls.welcomeWarm,
-      (liveEmotion === "welcoming" ? 0.80 : 0) * openEyeMask,
-      100,
-      20,
-      dt
-    );
-    const wJoySparkle = stepSpring1D(
-      ls.joySparkle,
-      (liveEmotion === "joy" ? 0.88 : 0) * openEyeMask,
-      105,
-      20.5,
-      dt
-    );
-    const wHurrayStar = stepSpring1D(
-      ls.hurrayStar,
-      (liveEmotion === "hurray" ? 1.0 : 0) * openEyeMask,
-      120,
-      22,
-      dt
-    );
-    const wWorriedLid = stepSpring1D(
-      ls.worriedLid,
-      (liveEmotion === "oops" ? 0.95 : 0) * openEyeMask,
-      130,
-      22.8,
-      dt
-    );
-    const wWide = stepSpring1D(
-      ls.wide,
-      isCheckingIn
-        ? 0.34
-        : activeWinkMax > 0.2
-          ? 0.30 * activeWinkMax
-          : hoveredPillNDC
-            ? 0.28
-            : liveEmotion === "curious" && mood !== "thinking"
-              ? 0.28
-              : 0,
-      125,
-      22.4,
-      dt
-    );
+    // Half-lid periodic blink -> crisp horizontal slit (—) matching video!
+    if (
+      hbl.blinkProgress < 0 &&
+      t >= hbl.nextBlinkAt &&
+      wHalfLid >= 0.45 &&
+      !isWinking &&
+      !inErrorBurst
+    ) {
+      hbl.blinkProgress = 0;
+    }
+    let halfBlinkWeight = 0;
+    if (hbl.blinkProgress >= 0) {
+      hbl.blinkProgress += dt / 0.18;
+      if (hbl.blinkProgress >= 1) {
+        hbl.blinkProgress = -1;
+        hbl.nextBlinkAt = t + 2.1 + Math.random() * 1.4;
+      } else {
+        halfBlinkWeight = Math.pow(Math.sin(hbl.blinkProgress * Math.PI), 0.72);
+      }
+    }
 
     const effBlink = clamp(
-      blinkWeight * (1 - wHappyCrescent) * (1 - activeWinkMax) * (1 - wSquint * 0.45),
+      blinkWeight * (1 - wHappyCrescent) * (1 - activeWinkMax) * (1 - wHalfLid),
       0,
       1
     );
+    const effHalfBlink = clamp(
+      halfBlinkWeight * wHalfLid * (1 - wHappyCrescent) * (1 - activeWinkMax),
+      0,
+      1
+    );
+
+    const gazeX = clamp(eyePos.x * 0.95, -0.85, 0.85);
+    const gazeY = clamp(eyePos.y * 0.85, -0.75, 0.75);
+    gemUniforms.uEyeGazeL.value.set(gazeX, gazeY);
+    gemUniforms.uEyeGazeR.value.set(gazeX, gazeY);
+    gemUniforms.uEyeWide.value = clamp(wWide, 0, 1.1);
+    gemUniforms.uEyeBlink.value = effBlink;
+    gemUniforms.uEyeHappy.value = clamp(wHappyCrescent, 0, 1);
+    gemUniforms.uEyeWarm.value = clamp(wWelcomeWarm, 0, 1);
+    gemUniforms.uEyeHalfLid.value = clamp(wHalfLid, 0, 1);
+    gemUniforms.uEyeHalfBlink.value = effHalfBlink;
+    gemUniforms.uEyeSassy.value = clamp(wSassy, 0, 1);
+    gemUniforms.uEyeWorried.value = clamp(wWorriedLid, 0, 1);
+    gemUniforms.uEyeWinkL.value = clamp(wWinkL, 0, 1);
+    gemUniforms.uEyeWinkR.value = clamp(wWinkR, 0, 1);
+    gemUniforms.uEyeQuiver.value = inErrorBurst && !reducedMotion ? Math.sin(t * 36) * errorEnvelope : 0;
 
     if (eyelidMesh?.morphTargetInfluences) {
       const inf = eyelidMesh.morphTargetInfluences;
       if (eyelidMorphs.blink !== undefined) inf[eyelidMorphs.blink] = effBlink;
       if (eyelidMorphs.wink_L !== undefined) inf[eyelidMorphs.wink_L] = clamp(wWinkL, 0, 1);
       if (eyelidMorphs.wink_R !== undefined) inf[eyelidMorphs.wink_R] = clamp(wWinkR, 0, 1);
-      if (eyelidMorphs.squint_budget !== undefined) inf[eyelidMorphs.squint_budget] = clamp(wSquint, 0, 1);
+      if (eyelidMorphs.squint_budget !== undefined) inf[eyelidMorphs.squint_budget] = clamp(wSassy, 0, 1);
       if (eyelidMorphs.happy_delight !== undefined) inf[eyelidMorphs.happy_delight] = clamp(wHappyCrescent, 0, 1);
       if (eyelidMorphs.wide_alert !== undefined) inf[eyelidMorphs.wide_alert] = clamp(wWide, 0, 1);
-      if (eyelidMorphs.flirty_smize !== undefined) inf[eyelidMorphs.flirty_smize] = clamp(wOpticFocus, 0, 1);
+      if (eyelidMorphs.flirty_smize !== undefined) inf[eyelidMorphs.flirty_smize] = clamp(wHalfLid, 0, 1);
       if (eyelidMorphs.welcome_warm !== undefined) inf[eyelidMorphs.welcome_warm] = clamp(wWelcomeWarm, 0, 1);
-      if (eyelidMorphs.joy_sparkle !== undefined) inf[eyelidMorphs.joy_sparkle] = clamp(wJoySparkle, 0, 1);
-      if (eyelidMorphs.hurray_star !== undefined) inf[eyelidMorphs.hurray_star] = clamp(wHurrayStar, 0, 1);
+      if (eyelidMorphs.joy_sparkle !== undefined) inf[eyelidMorphs.joy_sparkle] = clamp(wHappyCrescent, 0, 1);
+      if (eyelidMorphs.hurray_star !== undefined) inf[eyelidMorphs.hurray_star] = clamp(wHappyCrescent, 0, 1);
       if (eyelidMorphs.worried_lid !== undefined) inf[eyelidMorphs.worried_lid] = clamp(wWorriedLid, 0, 1);
     }
 
@@ -1915,9 +2107,11 @@ function RiggedPixyActor({
     );
     const wMouthCurious = stepSpring1D(
       ms.curiousOoh,
-      liveEmotion === "curious" ? (mood === "thinking" ? 0.72 : 0.35) * nonSpeakingMask : 0,
-      100,
-      20,
+      liveEmotion === "curious"
+        ? (isCheckingIn ? 0.92 : mood === "thinking" ? 0.65 : 0.84) * nonSpeakingMask
+        : 0,
+      125,
+      18,
       dt
     );
     const wMouthWorried = stepSpring1D(
@@ -1996,6 +2190,19 @@ function RiggedPixyActor({
 
     tongueMaterial.emissive.copy(currentGlowColor.current);
     tongueMaterial.emissiveIntensity = 0.85 + audioEnergy * 1.35;
+
+    const mouthGlowBoost = clamp(
+      wMouthWelcome * 0.42 +
+      wMouthJoy * 0.50 +
+      wMouthHurray * 0.55 +
+      wMouthCurious * 0.52 +
+      (wMouthWittyR + wMouthWittyL) * 0.35 +
+      speakingMask * 0.45,
+      0,
+      0.85
+    );
+    lipMaterial.emissive.copy(currentGlowColor.current);
+    lipMaterial.emissiveIntensity = 0.34 + audioEnergy * 0.68 + mouthGlowBoost * 0.45;
 
     if (rimLightRef.current) {
       rimLightRef.current.color.set(inErrorBurst ? "#ef4444" : "#c084fc");
@@ -2161,4 +2368,4 @@ export function PixyStudioStage(props: PixyStudioStageProps) {
   );
 }
 
-useGLTF.preload("/models/pixy-studio.glb?v=9", false, false);
+useGLTF.preload("/models/pixy-studio.glb?v=10", false, false);
