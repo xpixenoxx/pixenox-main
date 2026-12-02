@@ -672,6 +672,7 @@
   z-index: 10;
   display: flex;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   background: rgba(0, 0, 0, 0.6);
   backdrop-filter: blur(16px);
 }
@@ -781,139 +782,15 @@
 }
 
 @keyframes uv2PausedPulse {
-  0%, 100% { opacity: 0.55; }
-  50%       { opacity: 1; }
-}
 
-/* ════════════════════════════════════════════════
-   PARTNERSHIPS LEDGER (below stage)
-   ════════════════════════════════════════════════ */
-.px2-partnerships {
-  background: #000000;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-}
+  0%,
+  100% {
+    opacity: 0.55;
+  }
 
-.px2-partnerships__inner {
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: 0 51.424px;
-  display: grid;
-  grid-template-columns: auto 1fr 1fr;
-  min-height: 120px;
-}
-
-.px2-partnerships__label {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 36px 48px 36px 0;
-  border-right: 1px solid rgba(255, 255, 255, 0.07);
-  min-width: 200px;
-}
-
-.px2-partnerships__label-text {
-  font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), monospace;
-  font-size: 0.65rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: rgba(247, 247, 245, 0.42);
-  line-height: 1.4;
-}
-
-.px2-partner-cell {
-  padding: 36px 40px;
-  border-right: 1px solid rgba(255, 255, 255, 0.07);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 10px;
-  transition: background 0.35s ease;
-}
-
-.px2-partner-cell:last-child {
-  border-right: none;
-}
-
-.px2-partner-cell:hover {
-  background: rgba(68, 0, 122, 0.06);
-}
-
-.px2-partner-cell__meta {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.px2-partner-cell__code {
-  font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), monospace;
-  font-size: 0.63rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #a855f7;
-}
-
-.px2-partner-cell__role {
-  font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), monospace;
-  font-size: 0.63rem;
-  letter-spacing: 0.08em;
-  color: rgba(247, 247, 245, 0.42);
-}
-
-.px2-partner-cell__name {
-  font-family: var(--font-heading, 'Outfit'), sans-serif;
-  font-size: 1.15rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: #ffffff;
-  margin: 0;
-}
-
-.px2-partner-cell__desc {
-  font-family: var(--font-body, 'Inter'), sans-serif;
-  font-size: 0.84rem;
-  line-height: 1.55;
-  color: rgba(247, 247, 245, 0.55);
-  margin: 0;
-}
-
-.px2-partner-cell__links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.px2-domain-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), monospace;
-  font-size: 0.68rem;
-  color: #e9d5ff;
-  text-decoration: none;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  transition: all 0.25s ease;
-}
-
-.px2-domain-pill:hover {
-  background: rgba(124, 58, 237, 0.22);
-  border-color: rgba(168, 85, 247, 0.45);
-  transform: translateY(-1px);
-}
-
-.px2-scope-tag {
-  display: inline-flex;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), monospace;
-  font-size: 0.65rem;
-  color: rgba(247, 247, 245, 0.5);
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  50% {
+    opacity: 1;
+  }
 }
 
 /* ════════════════════════════════════════════════
@@ -1021,28 +898,6 @@
 
   .px2-switcher-btn {
     padding: 20px 28px;
-  }
-
-  .px2-partnerships__inner {
-    grid-template-columns: 1fr;
-    padding: 0 28px;
-  }
-
-  .px2-partnerships__label {
-    border-right: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-    padding: 24px 0;
-    min-width: auto;
-  }
-
-  .px2-partner-cell {
-    border-right: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-    padding: 24px 0;
-  }
-
-  .px2-partner-cell:last-child {
-    border-bottom: none;
   }
 }
 
@@ -1182,18 +1037,6 @@
     bottom: 0;
     top: auto;
     height: 2px;
-  }
-
-  .px2-partnerships__inner {
-    padding: 0 22.56px;
-  }
-
-  .px2-partnerships__label {
-    padding: 20px 0;
-  }
-
-  .px2-partner-cell {
-    padding: 22px 0;
   }
 
   .px2-link-targets {

@@ -16,6 +16,7 @@ export type PixyAutonomousGesture =
   | "affirm_lock"
   | "uplink_boost"
   | "checkin_ping"
+  | "dramatic_reject"
   | "hurray"
   | "vibe"
   | "nod";

@@ -358,6 +358,47 @@ export const STEP_INTENT: Record<StepId, string> = {
   explore: "They clicked 'See how we operate'. Deliver 4 crunchy, magnetic sentences using ONLY these verified Pixenox facts (never invent client metrics): 1) A playful opener admiring someone who checks under the hood first, noting Pixenox engineers governed multi-agent AI systems and enterprise intelligence platforms. 2) We build AI Visibility (GEO & AEO) infrastructure and created Engenox — our unified SEO, GEO, and AEO operating system — alongside our live product Unool. 3) Seductive studio-grade interface craft paired with deterministic production architecture. 4) Compounding systems over disposable features — routing you to our engineering overview now.",
 };
 
+export const WILDCARD_REJECT_INTENT =
+  "The visitor just chose the wildcard 'Something Else' option instead of one of Pixenox's 3 signature services. React DRAMATICALLY and FLIRTINGLY that Pixenox is strictly NOT into off-menu wildcards or random side quests (playful theatrical shock + magnetic charm), tease them for testing you, and flirtatiously steer them back to picking one of the 3 real arenas on your tablet: AI Systems Engineering, AI Visibility (GEO/AEO) & Engenox, or Enterprise Intelligence Engineering. Set tone to 'sassy' or 'flirty'.";
+
+const WILDCARD_REJECT_POOL: string[][] = [
+  [
+    "Whoa, going off-menu already? Bold move, dangerous energy — and honestly I almost respect the audacity.",
+    "Still, let's be crystal clear: Pixenox is strictly not into random side quests — pick one of our three real arenas on my tablet.",
+  ],
+  [
+    "Ooh, trying to tempt me with a wildcard? Cute — I do love someone who tries to bend the rules.",
+    "Unfortunately for us both, we are so not into that — tap AI Systems, GEO/AEO, or Enterprise Intelligence instead.",
+  ],
+  [
+    "Wait — Something Else? Darling, don't break my circuits with mystery detours before we even start.",
+    "We are fiercely selective and definitely not into off-menu guesswork — choose one of the three powerhouses in my hand.",
+  ],
+  [
+    "A wildcard, really? Playing hard to get is adorable, and yes, you officially have my attention.",
+    "But Pixenox doesn't dabble outside our three signature pillars — pick the real arena we're conquering on my tab.",
+  ],
+];
+
+let lastWildcardIdx = -1;
+
+export function getWildcardRejectionLines(formData: FormData): string[] {
+  const name = firstName(formData);
+  let idx: number;
+  do {
+    idx = Math.floor(Math.random() * WILDCARD_REJECT_POOL.length);
+  } while (idx === lastWildcardIdx && WILDCARD_REJECT_POOL.length > 1);
+  lastWildcardIdx = idx;
+  const lines = WILDCARD_REJECT_POOL[idx];
+  if (name && idx === 0) {
+    return [
+      `Whoa ${name}, going off-menu already? Bold move, dangerous energy — and honestly I almost respect the audacity.`,
+      lines[1],
+    ];
+  }
+  return lines;
+}
+
 export const GROQ_FAILURE_FALLBACKS: Partial<Record<StepId, string[]>> = {
   intro: undefined,
   contact: ["Okay, I definitely want to keep talking.", "Drop your best email and optional digits so our engineering leads can reach you."],

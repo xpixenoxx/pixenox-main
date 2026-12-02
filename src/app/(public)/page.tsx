@@ -2,12 +2,12 @@ import { createPublicSupabaseClient, getCanonicalSiteUrl } from '@/lib/supabase/
 import { unstable_cache } from 'next/cache';
 import HeroSection from '@/components/home/HeroSection';
 import ProductsSection from '@/components/home/ProductsSection';
+import PartnershipsSection from '@/components/home/PartnershipsSection';
 import dynamic from 'next/dynamic';
 
 const ServicesSection = dynamic(() => import('@/components/home/ServicesSection'));
 const CaseStudiesSection = dynamic(() => import('@/components/home/CaseStudiesSection'));
 const WhyChooseUs = dynamic(() => import('@/components/home/WhyChooseUs'));
-const CtaBanner = dynamic(() => import('@/components/home/CtaBanner'));
 const FeedbackSection = dynamic(() => import('@/components/home/FeedbackSection'));
 const HomeFaqsSection = dynamic(() => import('@/components/home/HomeFaqsSection'));
 
@@ -229,12 +229,7 @@ export default async function HomePage() {
         initialConfig={data.servicesConfig}
       />
       <ProductsSection />
-      <CtaBanner
-        heading="Your Systems Should Work as One"
-        subheading="Production AI, enterprise data platforms, and AI visibility (GEO/AEO) — engineered to compound together."
-        ctaText="Scope Your Architecture"
-        ctaHref="/contact/pixy"
-      />
+      <PartnershipsSection />
       <CaseStudiesSection
         initialStudies={data.caseStudies}
         initialConfig={data.caseStudiesConfig}

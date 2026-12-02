@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generatePixyMessage } from "@/lib/pixy/groq";
-import { GROQ_FAILURE_FALLBACKS, STEP_CONFIG } from "@/lib/pixy/conversation";
+import {
+  getWildcardRejectionLines,
+  GROQ_FAILURE_FALLBACKS,
+  STEP_CONFIG,
+} from "@/lib/pixy/conversation";
 import { ChatRequestBody, EMPTY_FORM_DATA, StepId } from "@/lib/pixy/types";
 
 const VALID_STEPS = new Set(Object.keys(STEP_CONFIG));
@@ -34,11 +38,11 @@ function sanitizeFormData(input: unknown) {
     company: sanitizeText(fd.company, 200),
     jobTitle: sanitizeText(fd.jobTitle, 200),
     projectDescription: sanitizeText(fd.projectDescription, 2000),
-    uploadedFile: fd.uploadedFile && typeof fd.uploadedFile === 'object' 
-      ? { 
-          name: sanitizeText((fd.uploadedFile as any).name, 255), 
-          url: sanitizeText((fd.uploadedFile as any).url, 1000) 
-        } 
+    uploadedFile: fd.uploadedFile && typeof fd.uploadedFile === 'object'
+      ? {
+        name: sanitizeText((fd.uploadedFile as any).name, 255),
+        url: sanitizeText((fd.uploadedFile as any).url, 1000)
+      }
       : null,
     services: sanitizeText(fd.services, 100),
     budget: sanitizeText(fd.budget, 100),
@@ -71,18 +75,23 @@ export async function POST(request: NextRequest) {
   const language = typeof body.language === "string" && VALID_LANGUAGES.has(body.language) ? body.language : "en";
   const formData = { ...EMPTY_FORM_DATA, ...sanitizeFormData(body.formData) };
   const userInput = body.userInput ? sanitizeText(body.userInput) : undefined;
-  const recentPixyResponses = Array.isArray(body.recentPixyResponses) 
-    ? body.recentPixyResponses.map(s => sanitizeText(s, 500)).slice(0, 4) 
+  const wildcardRejected = Boolean(body.wildcardRejected);
+  const recentPixyResponses = Array.isArray(body.recentPixyResponses)
+    ? body.recentPixyResponses.map(s => sanitizeText(s, 500)).slice(0, 4)
     : undefined;
 
   const config = STEP_CONFIG[step];
-  const fallbackMessage = GROQ_FAILURE_FALLBACKS[step] ?? config.fallback(formData, userInput);
+  const fallbackMessage =
+    step === "services" && wildcardRejected
+      ? getWildcardRejectionLines(formData)
+      : GROQ_FAILURE_FALLBACKS[step] ?? config.fallback(formData, userInput);
 
-  const result = await generatePixyMessage({ 
-    step, 
-    language: language as ChatRequestBody["language"], 
-    formData, 
+  const result = await generatePixyMessage({
+    step,
+    language: language as ChatRequestBody["language"],
+    formData,
     userInput,
+    wildcardRejected,
     recentPixyResponses
   });
 
@@ -94,7 +103,7 @@ export async function POST(request: NextRequest) {
         ? "welcoming"
         : step === "complete"
           ? "hurray"
-          : step === "budget"
+          : step === "budget" || (step === "services" && wildcardRejected)
             ? "sassy"
             : "flirty";
     return NextResponse.json({

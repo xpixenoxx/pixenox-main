@@ -7,6 +7,8 @@ import * as THREE from "three";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { PixyVisemeFrame } from "../audio/usePixyAudio";
 import type { PixyAutonomousGesture } from "../ui/StudioControls";
+import { PixyNameTablet } from "./PixyNameTablet";
+import { PixyServicesTablet } from "./PixyServicesTablet";
 import {
   clamp,
   createSpring1D,
@@ -30,6 +32,26 @@ export interface PixyStudioStageProps {
   speechStyle?: PixySpeechGestureStyle;
   /** Context-matched interactive bot action while "PIXY IS COMPUTING" is shown between lines/steps */
   computingStyle?: PixyComputingStyle;
+  /** When true, Pixy holds up the obsidian-glass Services Tablet and presents the arenas */
+  showServicesTablet?: boolean;
+  /** When true, the Services Tablet screen is mounted */
+  servicesInteractive?: boolean;
+  servicesDisabled?: boolean;
+  wildcardRejectCount?: number;
+  onSelectService?: (serviceTitle: string) => void;
+  onServiceHoverSfx?: () => void;
+  /** When true, Pixy holds up the obsidian-glass Tablet and points to the Name input */
+  showNameTablet?: boolean;
+  nameTabletInteractive?: boolean;
+  nameInitialValue?: string;
+  nameErrorMessage?: string | null;
+  validateName?: (val: string) => string | null;
+  onNameFocusChange?: (focused: boolean, ndc: { x: number; y: number } | null) => void;
+  onNameTypingPulse?: () => void;
+  onNameValidationError?: (msg: string) => void;
+  onNameClearError?: () => void;
+  onNameHoverSfx?: () => void;
+  onNameSubmit?: (val: string) => void;
   inputTargetNDC?: { x: number; y: number } | null;
   hoveredPillNDC?: { x: number; y: number } | null;
   errorBurstId: number;
@@ -110,6 +132,7 @@ interface RiggedPixyActorProps extends PixyStudioStageProps {
 }
 
 const ERROR_DURATION_MS = 860;
+const DRAMATIC_REJECT_DURATION_MS = 1850;
 const WINK_DURATION_MS = 540; // Snappy cheeky chevron wink matching reference motion!
 
 function evalWinkCurve(phase01: number): number {
@@ -131,6 +154,23 @@ function RiggedPixyActor({
   gazeMode,
   speechStyle = "greet_open",
   computingStyle = "chin_ponder",
+  showServicesTablet = false,
+  servicesInteractive = false,
+  servicesDisabled = false,
+  wildcardRejectCount = 0,
+  onSelectService,
+  onServiceHoverSfx,
+  showNameTablet = false,
+  nameTabletInteractive = false,
+  nameInitialValue = "",
+  nameErrorMessage = null,
+  validateName,
+  onNameFocusChange,
+  onNameTypingPulse,
+  onNameValidationError,
+  onNameClearError,
+  onNameHoverSfx,
+  onNameSubmit,
   inputTargetNDC,
   hoveredPillNDC,
   errorBurstId,
@@ -809,6 +849,20 @@ function RiggedPixyActor({
   const lastPerkSoundAtRef = useRef(0);
   const isHoveringPixyRef = useRef(false);
 
+  // Services Tablet hover state & synchronized refs
+  const [hoveredServiceId, setHoveredServiceId] = useState<string | null>(null);
+  const [hoveredServiceNDC, setHoveredServiceNDC] = useState<{ x: number; y: number } | null>(null);
+  const dramaticRejectStartRef = useRef<number>(-99999);
+  const torsoYawRef = useRef<number>(cameraFacingYaw);
+  const audioEnergyRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!showServicesTablet) {
+      setHoveredServiceId(null);
+      setHoveredServiceNDC(null);
+    }
+  }, [showServicesTablet]);
+
   // Trigger autonomous "Showing Up" entrance choreography on initial stage mount!
   useEffect(() => {
     const now = performance.now();
@@ -862,6 +916,9 @@ function RiggedPixyActor({
       nodUntilRef.current = now + 560;
     } else if (gestureEvent.kind === "checkin_ping") {
       checkinStartRef.current = now;
+    } else if (gestureEvent.kind === "dramatic_reject") {
+      dramaticRejectStartRef.current = now;
+      browSideRef.current = browSideRef.current === "R" ? "L" : "R";
     } else if (gestureEvent.kind === "hurray" || gestureEvent.kind === "uplink_boost") {
       hurrayUntilRef.current = now + 2450;
     } else if (gestureEvent.kind === "vibe") {
@@ -958,6 +1015,7 @@ function RiggedPixyActor({
       th: 0,
     };
     const audioEnergy = vf.energy;
+    audioEnergyRef.current = audioEnergy;
 
     const targetPresence = mood === "speaking" || audioEnergy > 0.03 ? 1.0 : 0.0;
     smoothSpeechPresence.current +=
@@ -968,6 +1026,12 @@ function RiggedPixyActor({
     const inErrorBurst = errorElapsed >= 0 && errorElapsed < ERROR_DURATION_MS;
     const errorPhase = inErrorBurst ? errorElapsed / ERROR_DURATION_MS : 0;
     const errorEnvelope = inErrorBurst ? Math.sin(errorPhase * Math.PI) : 0;
+
+    const dramaticElapsed = now - dramaticRejectStartRef.current;
+    const isDramaticReject =
+      !inErrorBurst && dramaticElapsed >= 0 && dramaticElapsed < DRAMATIC_REJECT_DURATION_MS;
+    const dramaticPhase = isDramaticReject ? dramaticElapsed / DRAMATIC_REJECT_DURATION_MS : 0;
+    const dramaticEnv = isDramaticReject ? Math.sin(dramaticPhase * Math.PI) : 0;
 
     const winkElapsed = now - winkStartRef.current;
     const isWinking = !inErrorBurst && winkElapsed >= 0 && winkElapsed < WINK_DURATION_MS;
@@ -1001,19 +1065,23 @@ function RiggedPixyActor({
 
     const liveEmotion: PixyEmotion = inErrorBurst
       ? "oops"
-      : isHurray
-        ? "hurray"
-        : isCheckingIn
-          ? "curious"
-          : isSensorPerked
-            ? "joy"
-            : mood === "thinking"
-              ? computingStyle === "budget_abacus"
-                ? "sassy"
-                : "curious"
-              : mood === "budget"
-                ? "sassy"
-                : emotion;
+      : isDramaticReject
+        ? dramaticPhase < 0.62
+          ? "sassy"
+          : "flirty"
+        : isHurray
+          ? "hurray"
+          : isCheckingIn
+            ? "curious"
+            : isSensorPerked
+              ? "joy"
+              : mood === "thinking"
+                ? computingStyle === "budget_abacus"
+                  ? "sassy"
+                  : "curious"
+                : mood === "budget"
+                  ? "sassy"
+                  : emotion;
 
     // Autonomous Bot Idle Micro-Scanner (crisp discrete look-checks like Astro Bot / Vector!)
     const scan = idleScanner.current;
@@ -1065,6 +1133,45 @@ function RiggedPixyActor({
       targetRoll = 0.0;
       torsoForwardLean = -0.04;
       stageConvoYawTarget = cameraFacingYaw;
+    } else if (isDramaticReject) {
+      // Dramatic & flirty wildcard refusal: theatrical lean-back + sassy head tilt toward user!
+      stageConvoYawTarget = cameraFacingYaw;
+      torsoForwardLean = -0.045 * dramaticEnv;
+      targetGazeX = 0.0;
+      targetGazeY = 0.02 + audioEnergy * 0.02;
+      targetRoll = dramaticPhase < 0.55 ? -0.145 * dramaticEnv : 0.115 * dramaticEnv;
+    } else if (showServicesTablet) {
+      // SERVICES TABLET PRESENTATION (matches Name Tablet):
+      // Pixy faces the user with a charming playful tilt while holding & presenting the Services Tablet!
+      stageConvoYawTarget = cameraFacingYaw;
+      torsoForwardLean = 0.038;
+      if (hoveredServiceNDC) {
+        targetGazeX = clamp((hoveredServiceNDC.x - headScreenAnchorNDC.x) * 0.50, -0.42, 0.42);
+        targetGazeY = clamp((hoveredServiceNDC.y - headScreenAnchorNDC.y) * 0.52, -0.36, 0.30);
+        targetRoll = -targetGazeX * 0.12;
+      } else if (mood === "speaking") {
+        targetGazeX = 0.0;
+        targetGazeY = -0.04 + audioEnergy * 0.02;
+        targetRoll = 0.085;
+      } else {
+        targetGazeX = 0.16;
+        targetGazeY = -0.10;
+        targetRoll = 0.095;
+      }
+    } else if (showNameTablet) {
+      // NAME TABLET PRESENTATION:
+      // Pixy faces the user with a charming playful tilt while holding & pointing to the Tablet!
+      stageConvoYawTarget = cameraFacingYaw;
+      torsoForwardLean = 0.038;
+      if (mood === "speaking") {
+        targetGazeX = 0.0;
+        targetGazeY = -0.04 + audioEnergy * 0.02;
+        targetRoll = 0.085;
+      } else {
+        targetGazeX = 0.16;
+        targetGazeY = -0.10;
+        targetRoll = 0.095;
+      }
     } else if (mood === "thinking") {
       // CONTEXT-AWARE BOT COMPUTING ORIENTATION ("PIXY IS COMPUTING" both on turn load & line-to-line):
       // Keeps torso centered straight towards the user (`cameraFacingYaw`) while head & eyes match `computingStyle`!
@@ -1189,6 +1296,13 @@ function RiggedPixyActor({
     const errorHeadDipPitch =
       inErrorBurst && !reducedMotion ? errorEnvelope * 0.10 : 0;
 
+    const dramaticHeadShakeYaw =
+      isDramaticReject && !reducedMotion
+        ? Math.sin(dramaticPhase * Math.PI * 4.5) * dramaticEnv * 0.24
+        : 0;
+    const dramaticHeadTiltPitch =
+      isDramaticReject && !reducedMotion ? -0.08 * dramaticEnv : 0;
+
     const nodPhase = isNodding ? 1 - (nodUntilRef.current - now) / 560 : 0;
     const nodPitch = isNodding ? Math.sin(clamp(nodPhase, 0, 1) * Math.PI * 2) * 0.14 : 0;
 
@@ -1257,6 +1371,7 @@ function RiggedPixyActor({
 
     const torsoBank = stepSpring1D(torsoBankSpring.current, reducedMotion ? 0 : targetBank, 64, 16, dt);
     const torsoYaw = stepSpring1D(torsoYawSpring.current, reducedMotion ? stageConvoYawTarget : targetTorsoYaw, 56, 15, dt);
+    torsoYawRef.current = torsoYaw;
 
     applyParentSpaceDelta("Hips", 0, torsoYaw, torsoBank);
     applyParentSpaceDelta("Leg_L", isHurray || isShowingUp ? 0.06 : 0, 0, -torsoBank * 0.5);
@@ -1271,8 +1386,9 @@ function RiggedPixyActor({
     );
 
     const speechJawFollow = clamp(vf.aa * 0.026 + audioEnergy * 0.042, 0, 0.065);
-    const totalHeadYaw = headPos.x * 0.46 + errorHeadShakeYaw;
-    const totalHeadPitch = -headPos.y * 0.30 + errorHeadDipPitch + nodPitch + speechJawFollow;
+    const totalHeadYaw = headPos.x * 0.46 + errorHeadShakeYaw + dramaticHeadShakeYaw;
+    const totalHeadPitch =
+      -headPos.y * 0.30 + errorHeadDipPitch + dramaticHeadTiltPitch + nodPitch + speechJawFollow;
     applyParentSpaceDelta("Neck", totalHeadPitch * 0.32, totalHeadYaw * 0.32, rollVal * 0.35);
     applyParentSpaceDelta("Head", totalHeadPitch * 0.68, totalHeadYaw * 0.68, rollVal * 0.65);
 
@@ -1362,6 +1478,37 @@ function RiggedPixyActor({
         tUaR = { x: -0.14, y: 0.24, z: -0.42 - pump * 0.10 };
         tFaR = { x: -0.12, y: 0.30, z: -0.90 - pump * 0.15 };
         tHdR = { x: 0.0, y: 0.0, z: -0.12 };
+      } else if (isDramaticReject) {
+        // Dramatic & flirty "oh no, we are NOT into that" wave-off while left hand keeps holding tablet
+        const wag = Math.sin(dramaticPhase * Math.PI * 5.0) * dramaticEnv;
+        if (showServicesTablet || showNameTablet) {
+          const holdBob = Math.sin(t * 2.1) * 0.012;
+          tUaL = { x: -0.55, y: -0.35, z: -0.10 + holdBob };
+          tFaL = { x: -0.25, y: -0.78, z: 0.58 };
+          tHdL = { x: -0.40, y: -0.25, z: 0.15 };
+        } else {
+          tUaL = { x: 0.08, y: -0.32, z: -0.44 };
+          tFaL = { x: 0.12, y: -0.46, z: 0.36 };
+          tHdL = { x: 0.08, y: -0.14, z: 0.10 };
+        }
+        tUaR = { x: -0.14, y: 0.56 * dramaticEnv + 0.25, z: -0.16 };
+        tFaR = { x: -0.12, y: 0.72 * dramaticEnv + 0.32, z: -0.96 * dramaticEnv + wag * 0.30 };
+        tHdR = { x: -0.08, y: wag * 0.26, z: wag * 0.34 };
+      } else if (showServicesTablet || showNameTablet) {
+        // =========================================================================
+        // HANDHELD TABLET POSE (Name & Services Tabs):
+        // Left hand (viewer's right) grips top bezel of Tablet;
+        // Right hand (viewer's left) reaches across chest to present & point!
+        // =========================================================================
+        const holdBob = Math.sin(t * 2.1) * 0.015;
+        const pointPulse = Math.sin(t * 3.4) * 0.025;
+        tUaL = { x: -0.55, y: -0.35, z: -0.10 + holdBob };
+        tFaL = { x: -0.25, y: -0.78, z: 0.58 };
+        tHdL = { x: -0.40, y: -0.25, z: 0.15 };
+
+        tUaR = { x: -0.05, y: 1.15, z: -0.20 + pointPulse };
+        tFaR = { x: 0.0, y: 1.38, z: -0.58 - pointPulse * 0.6 };
+        tHdR = { x: 0.02, y: 0.55, z: -0.30 + pointPulse * 0.4 };
       } else if (mood === "thinking") {
         // =========================================================================
         // 6 IK-CALIBRATED CONTEXTUAL COMPUTING ACTIONS ("PIXY IS COMPUTING")
@@ -2218,6 +2365,40 @@ function RiggedPixyActor({
 
       <group ref={rootGroupRef} position={[stageX, stageY, 0]} scale={actorScale}>
         <primitive object={clonedScene} />
+
+        {/* Sleek Obsidian-Amethyst Glass Tablet for Services Selection */}
+        <PixyServicesTablet
+          visible={showServicesTablet}
+          interactive={servicesInteractive}
+          disabled={servicesDisabled}
+          torsoYawRef={torsoYawRef}
+          isMobile={isMobile}
+          hoveredServiceId={hoveredServiceId}
+          wildcardRejectCount={wildcardRejectCount}
+          onSelectService={(serviceTitle) => onSelectService?.(serviceTitle)}
+          onHoverService={(serviceId, ndc) => {
+            setHoveredServiceId(serviceId);
+            setHoveredServiceNDC(ndc);
+          }}
+          onHoverSfx={onServiceHoverSfx}
+        />
+
+        {/* Sleek Obsidian-Amethyst Glass Tablet for Name Input */}
+        <PixyNameTablet
+          visible={showNameTablet}
+          interactive={nameTabletInteractive}
+          torsoYawRef={torsoYawRef}
+          isMobile={isMobile}
+          initialValue={nameInitialValue}
+          errorMessage={nameErrorMessage}
+          validate={validateName ?? (() => null)}
+          onFocusChange={onNameFocusChange}
+          onTypingPulse={onNameTypingPulse}
+          onValidationError={onNameValidationError}
+          onClearError={onNameClearError}
+          onHoverSfx={onNameHoverSfx}
+          onSubmit={(val) => onNameSubmit?.(val)}
+        />
 
         {/* Fast O(1) bounding-box hit proxy (`meshBounds`) so pointer events never CPU-skin 35k triangles! */}
         <mesh

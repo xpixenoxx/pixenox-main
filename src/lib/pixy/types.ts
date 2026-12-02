@@ -89,5 +89,6 @@ export interface ChatRequestBody {
   language: LanguageCode;
   formData: FormData;
   userInput?: string;
+  wildcardRejected?: boolean;
   recentPixyResponses?: string[];
 }

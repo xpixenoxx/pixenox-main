@@ -2,7 +2,7 @@ import "server-only";
 import Groq from "groq-sdk";
 import { buildSystemPrompt, buildUserPrompt } from "./prompts";
 import { ChatRequestBody } from "./types";
-import { STEP_INTENT } from "./conversation";
+import { STEP_INTENT, WILDCARD_REJECT_INTENT } from "./conversation";
 
 let client: Groq | null = null;
 
@@ -29,6 +29,11 @@ export async function generatePixyMessage(body: ChatRequestBody): Promise<GroqTu
   if (!groq) return null;
 
   try {
+    const stepIntent =
+      body.step === "services" && body.wildcardRejected
+        ? WILDCARD_REJECT_INTENT
+        : STEP_INTENT[body.step];
+
     const completion = await groq.chat.completions.create({
       model: "qwen/qwen3.8-27b",
       reasoning_effort: "none",
@@ -39,7 +44,7 @@ export async function generatePixyMessage(body: ChatRequestBody): Promise<GroqTu
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: buildSystemPrompt(body.language, body.step) },
-        { role: "user", content: buildUserPrompt(body, STEP_INTENT[body.step]) },
+        { role: "user", content: buildUserPrompt(body, stepIntent) },
       ],
     });
 

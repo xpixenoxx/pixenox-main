@@ -62,7 +62,9 @@ export function buildUserPrompt(body: ChatRequestBody, stepDescription: string):
   const introReminder =
     body.step === "intro"
       ? "MANDATORY FOR INTRO: Message 1 MUST greet the visitor AND introduce yourself by name as Pixy (Pixenox's studio AI). Message 2 MUST be a crunchy, playfully flirty hook inviting them to pick a track or tell you what we're building."
-      : "Open with a crunchy, playfully flirty reaction to \"visitorJustSaid\" (tease, charm, or hype their ambition), then land \"whatThisStepShouldAsk\" cleanly on the final message item.";
+      : body.step === "services" && body.wildcardRejected
+        ? "DRAMATIC FLIRTY WILDCARD REFUSAL: The visitor picked the wildcard ('Something Else') instead of our 3 core arenas. Message 1 MUST dramatically and flirtingly react (playful theatrical shock + teasing charm that we are NOT into off-menu detours). Message 2 MUST flirtatiously steer them back to choosing one of the 3 signature services on your tablet."
+        : "Open with a crunchy, playfully flirty reaction to \"visitorJustSaid\" (tease, charm, or hype their ambition), then land \"whatThisStepShouldAsk\" cleanly on the final message item.";
 
   return `Context for your next message:\n${JSON.stringify(context, null, 2)}
 

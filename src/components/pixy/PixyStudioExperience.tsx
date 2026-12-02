@@ -7,10 +7,12 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   BUDGET_OPTIONS,
   getInactivityCheckinLine,
+  getWildcardRejectionLines,
   LAUNCH_OPTIONS,
   MAIN_SEQUENCE,
   SERVICE_OPTIONS,
 } from "@/lib/pixy/conversation";
+import { CORE_PIXY_SERVICE_TITLES } from "./scene/PixyServicesTablet";
 import { getOfflineFallback } from "@/lib/pixy/fallback";
 import {
   ChatRequestBody,
@@ -32,7 +34,6 @@ import {
   InputFocusNDC,
   MinimalDualInput,
   MinimalProjectInput,
-  MinimalSingleInput,
 } from "./ui/MinimalInput";
 import {
   BottomLinearProgress,
@@ -54,6 +55,7 @@ const PixyStudioStage = dynamic(
 
 const STUDIO_INTRO_OPTIONS = [
   "Start a project",
+  "Explore services",
   "Come work here",
   "Send a brief hello",
   "See how we operate",
@@ -103,7 +105,8 @@ function resolveSentencePerformance(
   totalSentences: number,
   sentenceText: string,
   turnTone: string,
-  isCheckinTurn: boolean
+  isCheckinTurn: boolean,
+  isWildcardTurn = false
 ): {
   emotion: PixyEmotion;
   speechStyle: PixySpeechGestureStyle;
@@ -119,6 +122,21 @@ function resolveSentencePerformance(
 
   const isFirst = sentenceIndex === 0;
   const isLast = sentenceIndex === totalSentences - 1;
+
+  if (isWildcardTurn && step === "services") {
+    if (isFirst) {
+      return {
+        emotion: "sassy",
+        speechStyle: "witty_aside",
+        gesture: "dramatic_reject",
+      };
+    }
+    return {
+      emotion: "flirty",
+      speechStyle: "curious_inquire",
+      gesture: isLast ? "wink" : null,
+    };
+  }
 
   // 1) INTRO: Beat 1 greets & introduces Pixy with a warm wave; Beat 2 lands a crunchy, flirty wink + hook!
   if (step === "intro") {
@@ -287,6 +305,8 @@ export function PixyStudioExperience() {
   /** Keeps input/options mounted once unlocked for the current step (even during 10s check-in!) */
   const [stepControlsUnlocked, setStepControlsUnlocked] = useState(false);
   const [isCheckinTurn, setIsCheckinTurn] = useState(false);
+  const [isWildcardTurn, setIsWildcardTurn] = useState(false);
+  const [wildcardRejectCount, setWildcardRejectCount] = useState(0);
   const [checkinGazeActive, setCheckinGazeActive] = useState(false);
 
   const [inputFocused, setInputFocused] = useState(false);
@@ -565,7 +585,8 @@ export function PixyStudioExperience() {
       messages.length,
       activeLine,
       turnTone,
-      isCheckinTurn
+      isCheckinTurn,
+      isWildcardTurn
     );
     setSentenceEmotion(perf.emotion);
     setSpeechStyle(perf.speechStyle);
@@ -616,6 +637,7 @@ export function PixyStudioExperience() {
     step,
     turnTone,
     isCheckinTurn,
+    isWildcardTurn,
     speakLine,
     prefetchLine,
     fireGesture,
@@ -664,6 +686,8 @@ export function PixyStudioExperience() {
       setPlaybackHandle(null);
       setStepControlsUnlocked(false);
       setIsCheckinTurn(false);
+      setIsWildcardTurn(false);
+      setWildcardRejectCount(0);
       setCheckinGazeActive(false);
       hasSpokenCheckinForStepRef.current = false;
       isCheckinSpeakingRef.current = false;
@@ -770,6 +794,8 @@ export function PixyStudioExperience() {
     setHoveredPillNDC(null);
     setCheckinGazeActive(false);
     setIsCheckinTurn(false);
+    setIsWildcardTurn(false);
+    setWildcardRejectCount(0);
     hasSpokenCheckinForStepRef.current = false;
     isCheckinSpeakingRef.current = false;
     requestVersionRef.current += 1;
@@ -834,6 +860,123 @@ export function PixyStudioExperience() {
       }
     },
     [advanceToStep, formData, playSfx]
+  );
+
+  const handleSelectService = useCallback(
+    async (service: string) => {
+      if (CORE_PIXY_SERVICE_TITLES.has(service)) {
+        playSfx("click");
+        setIsWildcardTurn(false);
+        const next = { ...formData, services: service };
+        advanceToStep(formData.name.trim() ? "company" : "name", next, service);
+        return;
+      }
+
+      // Wildcard chosen (other than the 3 core services): dramatically & flirtingly refuse!
+      unlockAudio(false);
+      stopSpeech();
+      registerUserAnswerActivity(false);
+      playSfx("giggle");
+      setHoveredPillNDC(null);
+      setPlaybackHandle(null);
+      setIsCheckinTurn(false);
+      setCheckinGazeActive(false);
+      hasSpokenCheckinForStepRef.current = false;
+      isCheckinSpeakingRef.current = false;
+      setWildcardRejectCount((c) => c + 1);
+      setIsWildcardTurn(true);
+      fireGesture("dramatic_reject");
+
+      const lastActive = messages[msgIndex] || messages[messages.length - 1] || null;
+      if (lastActive) setPreviousLine(lastActive);
+
+      setIsThinking(true);
+      setIsTypingDone(false);
+      setIsAudioDone(false);
+
+      const version = ++requestVersionRef.current;
+
+      try {
+        const body: ChatRequestBody = {
+          step: "services",
+          language: "en",
+          formData,
+          userInput: service,
+          wildcardRejected: true,
+          recentPixyResponses: recentResponsesRef.current.slice(-4),
+        };
+        const res = await fetch("/api/pixy/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) throw new Error("Wildcard chat request failed");
+        const data = await res.json();
+        if (requestVersionRef.current !== version) return;
+
+        const nextLines =
+          Array.isArray(data.messages) && data.messages.length > 0
+            ? data.messages
+            : getWildcardRejectionLines(formData);
+
+        recentResponsesRef.current = [
+          ...recentResponsesRef.current.slice(-3),
+          nextLines.join(" "),
+        ];
+        prefetchLine(nextLines[0]);
+        setTurnTone(typeof data.tone === "string" ? data.tone : "sassy");
+        setMessages(nextLines);
+        setMsgIndex(0);
+        setIsThinking(false);
+      } catch {
+        if (requestVersionRef.current !== version) return;
+        const fallbackLines = getWildcardRejectionLines(formData);
+        recentResponsesRef.current = [
+          ...recentResponsesRef.current.slice(-3),
+          fallbackLines.join(" "),
+        ];
+        prefetchLine(fallbackLines[0]);
+        setTurnTone("sassy");
+        setMessages(fallbackLines);
+        setMsgIndex(0);
+        setIsThinking(false);
+      }
+    },
+    [
+      advanceToStep,
+      fireGesture,
+      formData,
+      messages,
+      msgIndex,
+      playSfx,
+      prefetchLine,
+      registerUserAnswerActivity,
+      stopSpeech,
+      unlockAudio,
+    ]
+  );
+
+  const validateNameInput = useCallback((val: string) => {
+    if (!val) return "Don't play hard to get — tell Pixy your name first";
+    if (val.length < 2) return "Give me at least 2 letters, mysterious stranger";
+    return null;
+  }, []);
+
+  const handleNameSubmit = useCallback(
+    (name: string) => {
+      playSfx("click");
+      const next = { ...formData, name };
+      advanceToStep(
+        flowMode === "hello"
+          ? "project"
+          : formData.services
+            ? "company"
+            : "services",
+        next,
+        name
+      );
+    },
+    [advanceToStep, flowMode, formData, playSfx]
   );
 
   /**
@@ -951,6 +1094,19 @@ export function PixyStudioExperience() {
             ? "budget"
             : "default";
 
+  const isServicesQuestionPhase =
+    step === "services" &&
+    (isWildcardTurn ||
+      (!isThinking &&
+        (isSequenceReadyForControls ||
+          (messages.length > 0 && msgIndex >= messages.length - 1))));
+
+  const isNameQuestionPhase =
+    step === "name" &&
+    !isThinking &&
+    (isSequenceReadyForControls ||
+      (messages.length > 0 && msgIndex >= messages.length - 1));
+
   return (
     <section
       ref={stageRootRef}
@@ -971,6 +1127,23 @@ export function PixyStudioExperience() {
         gazeMode={gazeMode}
         speechStyle={speechStyle}
         computingStyle={computingStyle}
+        showServicesTablet={isServicesQuestionPhase}
+        servicesInteractive={step === "services" && (isSequenceReadyForControls || isWildcardTurn)}
+        servicesDisabled={isThinking}
+        wildcardRejectCount={wildcardRejectCount}
+        onSelectService={handleSelectService}
+        onServiceHoverSfx={() => playSfx("hover")}
+        showNameTablet={isNameQuestionPhase}
+        nameTabletInteractive={step === "name" && isSequenceReadyForControls}
+        nameInitialValue={formData.name}
+        nameErrorMessage={validationError}
+        validateName={validateNameInput}
+        onNameFocusChange={handleInputFocusChange}
+        onNameTypingPulse={handleUserKeystroke}
+        onNameValidationError={triggerValidationError}
+        onNameClearError={clearValidationError}
+        onNameHoverSfx={() => playSfx("hover")}
+        onNameSubmit={handleNameSubmit}
         inputTargetNDC={inputTargetNDC}
         hoveredPillNDC={hoveredPillNDC}
         errorBurstId={errorBurstId}
@@ -1019,6 +1192,10 @@ export function PixyStudioExperience() {
                           advanceToStep("name", formData, choice, {
                             nextFlowMode: "project",
                           });
+                        } else if (choice === "Explore services") {
+                          advanceToStep("services", formData, choice, {
+                            nextFlowMode: "project",
+                          });
                         } else if (choice === "Send a brief hello") {
                           advanceToStep("name", formData, choice, {
                             nextFlowMode: "hello",
@@ -1033,43 +1210,32 @@ export function PixyStudioExperience() {
                   )}
 
                   {step === "name" && (
-                    <MinimalSingleInput
-                      placeholder="Your first name or full name…"
-                      initialValue={formData.name}
-                      errorMessage={validationError}
-                      onFocusChange={handleInputFocusChange}
-                      onTypingPulse={handleUserKeystroke}
-                      onValidationError={triggerValidationError}
-                      onClearError={clearValidationError}
-                      onHoverSfx={() => playSfx("hover")}
-                      validate={(val) => {
-                        if (!val) return "Don't play hard to get — tell Pixy your name first";
-                        if (val.length < 2) return "Give me at least 2 letters, mysterious stranger";
-                        return null;
-                      }}
-                      onSubmit={(name) => {
-                        playSfx("click");
-                        const next = { ...formData, name };
-                        advanceToStep(
-                          flowMode === "hello" ? "project" : "services",
-                          next,
-                          name
-                        );
-                      }}
-                    />
+                    <div className="flex flex-wrap items-center gap-2.5 text-xs tracking-wide text-white/65">
+                      <span className="inline-flex items-center gap-2 rounded-full border border-purple-300/30 bg-white/[0.06] px-3.5 py-2 backdrop-blur-md">
+                        <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 animate-pulse" />
+                        <span>Type your name directly on Pixy&apos;s tablet</span>
+                      </span>
+                    </div>
                   )}
 
                   {step === "services" && (
-                    <StudioOptionPills
-                      options={SERVICE_OPTIONS}
-                      onHoverSfx={() => playSfx("hover")}
-                      onPillHoverNDC={setHoveredPillNDC}
-                      onSelect={(service) => {
-                        playSfx("click");
-                        const next = { ...formData, services: service };
-                        advanceToStep("company", next, service);
-                      }}
-                    />
+                    <div className="flex flex-wrap items-center gap-2.5 text-xs tracking-wide text-white/65">
+                      <span className="inline-flex items-center gap-2 rounded-full border border-purple-300/30 bg-white/[0.06] px-3.5 py-2 backdrop-blur-md">
+                        <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 animate-pulse" />
+                        <span>Pick an arena directly on Pixy&apos;s tablet</span>
+                      </span>
+                      <span className="sr-only">
+                        {SERVICE_OPTIONS.map((service) => (
+                          <button
+                            key={service}
+                            type="button"
+                            onClick={() => handleSelectService(service)}
+                          >
+                            {service}
+                          </button>
+                        ))}
+                      </span>
+                    </div>
                   )}
 
                   {step === "company" && (

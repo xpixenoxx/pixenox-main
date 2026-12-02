@@ -30,42 +30,40 @@ interface AccordionItem {
 const engenoxItems: AccordionItem[] = [
   {
     id: 0,
-    label: 'What It Handles',
+    label: 'The Problem We Tackled',
+    content: (
+      <p>
+        Modern growth teams were juggling disconnected SEO plugins, broken dynamic page renders, and guesswork around how AI search tools like ChatGPT and Perplexity actually cite their brand.
+      </p>
+    ),
+  },
+  {
+    id: 1,
+    label: 'How Engenox Solves It',
     content: (
       <ul className="px2-acc-features">
         <li>
-          <strong>Technical &amp; SSR Crawl Audits:</strong> Flags indexability, canonical, and rendering regressions before they reach production.
+          <strong>Always-On Visibility Checks:</strong> Catches indexing, rendering, and canonical issues before they quietly hurt organic traffic.
         </li>
         <li>
-          <strong>Schema.org <code>@graph</code> Integrity:</strong> Validates entity IDs, relationships, and structured markup across every route.
+          <strong>Clear Brand Knowledge Graph:</strong> Keeps your company entities, services, and structured markup consistent across every route.
         </li>
         <li>
-          <strong>Answer-Ready Publishing:</strong> Structures headings, claims, and citations so search engines and LLMs extract accurate answers.
+          <strong>Answer-Ready Content:</strong> Structures pages and claims so search engines and AI assistants extract accurate answers.
         </li>
         <li>
-          <strong>Citation Monitoring:</strong> Tracks how and where your brand is referenced across ChatGPT, Perplexity, and Gemini.
+          <strong>AI Citation Tracking:</strong> Shows how and where your brand is referenced across ChatGPT, Perplexity, and Gemini.
         </li>
       </ul>
     ),
   },
   {
-    id: 1,
-    label: 'Best Fit',
-    content: (
-      <p>
-        Built for engineering and growth teams managing 50+ structured pages who want technical SEO, GEO,
-        and AEO handled at the system level instead of juggling disconnected plugins and manual audits.
-      </p>
-    ),
-  },
-  {
     id: 2,
-    label: 'Deployment Model',
+    label: 'How Clients Use It',
     content: (
       <>
         <p>
-          Engenox runs inside Pixenox-managed client stacks rather than as a standalone SaaS dashboard,
-          operating directly alongside your existing codebase and CMS.
+          Built for teams managing 50+ structured pages, Engenox runs directly inside Pixenox-managed client engagements rather than adding another disconnected dashboard.
         </p>
         <p>
           <Link href="/contact/pixy" className="px2-acc-link">
@@ -81,51 +79,56 @@ const engenoxItems: AccordionItem[] = [
 const unoolItems: AccordionItem[] = [
   {
     id: 0,
-    label: 'Runtime & Storage',
+    label: 'The Problem We Saw',
     content: (
       <ul className="px2-acc-features">
         <li>
-          <strong>Workers Compute:</strong> Next.js 15 compiled with Vinext (<code>vinext/server/fetch-handler</code>) on Cloudflare Workers with <code>nodejs_compat</code> and Smart Placement.
+          <strong>Fragmented Publishing:</strong> Teams were rewriting the same post five ways and resizing media manually for every social platform.
         </li>
         <li>
-          <strong>Storage &amp; State:</strong> Cloudflare <code>UNOOL_EDGE_KV</code> cache, R2 object buckets (<code>AVATARS_BUCKET</code>, <code>POST_MEDIA_BUCKET</code> via S3 presigner), and Supabase PostgreSQL with Row-Level Security.
+          <strong>Robotic Automation:</strong> Rigid top-of-the-hour blasts and canned DM auto-replies felt unnatural and hurt audience trust.
         </li>
         <li>
-          <strong>Queue &amp; Model Routing:</strong> Upstash QStash v2 async jobs, Upstash Redis rate limiting, and multi-provider routing across Anthropic, OpenAI, Groq, and Workers AI.
+          <strong>Scattered Growth Tools:</strong> Creators paid separately for scheduling, link-in-bio pages, inbox triage, and analytics that never connected.
         </li>
       </ul>
     ),
   },
   {
     id: 1,
-    label: 'Security & Reliability',
+    label: 'How We Tackled It',
     content: (
       <ul className="px2-acc-features">
         <li>
-          <strong>OAuth Vault:</strong> AES-256-GCM (12-byte IV) with PBKDF2-derived keys pre-cached per isolate to stay within Cloudflare&apos;s ~10ms CPU budget.
+          <strong>One Composer, Every Format:</strong> Write once and Unool automatically tailors copy, carousels, and media limits to fit each channel.
         </li>
         <li>
-          <strong>Queue &amp; Timing Integrity:</strong> Dual-key QStash HMAC verification (300s clock tolerance), Poisson-distributed jitter (λ=45s, [25s, 120s]), and idempotent arc scheduling.
+          <strong>Human-First Pacing &amp; Replies:</strong> Releases stagger across natural windows, while inbox automation groups rapid DMs and checks replies against your brand facts.
         </li>
         <li>
-          <strong>Reply Quality Gates:</strong> Deterministic scoring (0–100), cliché filtering, allowed-facts grounding, and <code>1.1.1.1</code> DoH TXT/CNAME verification for custom domains.
+          <strong>Owned Domain &amp; Clear Signals:</strong> Creators launch custom-domain link hubs with built-in lead routing and unified performance insights.
         </li>
       </ul>
     ),
   },
   {
     id: 2,
-    label: 'Production Footprint',
+    label: 'Live Product & Outcome',
     content: (
       <>
         <p>
-          Live at{' '}
+          Live in production at{' '}
           <a href="https://unool.co" target="_blank" rel="noopener noreferrer" className="px2-acc-link">
             unool.co
           </a>{' '}
-          with 26 platform adapters, burst-debounced DM and comment workflows, edge profile routing, and coalesced <code>signalEngine</code> analytics.
+          supporting 26 social and creator channels in one calm workspace.
         </p>
-        <p>Open to creators directly or deployed by Pixenox Solutions as a dedicated multi-tenant stack.</p>
+        <p>
+          Designed, built, and operated end-to-end by Pixenox Solutions—proof of how we take messy workflows from concept to a polished product.{' '}
+          <Link href="/contact/pixy" className="px2-acc-link">
+            Talk to our team ↗
+          </Link>
+        </p>
       </>
     ),
   },
@@ -231,12 +234,12 @@ const slideVariantsReduced = {
 ───────────────────────────────────────────── */
 export default function ProductsSection() {
   const [activeSlide, setActiveSlide] = useState<0 | 1>(0);
-  const [isPaused, setIsPaused]       = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [switcherKey, setSwitcherKey] = useState(0);
-  const [isCompact, setIsCompact]     = useState(false);
-  const timerRef   = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [isCompact, setIsCompact] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
-  const pausedRef  = useRef(false); // ref mirror — readable inside interval without stale closure
+  const pausedRef = useRef(false); // ref mirror — readable inside interval without stale closure
   const prefersReduced = useReducedMotion();
 
   useEffect(() => {
@@ -347,10 +350,9 @@ export default function ProductsSection() {
                     Engenox <em>by Pixenox</em>
                   </h2>
                   <p className="px2-hero-desc">
-                    Technical SEO, Generative Engine Optimization (GEO), and Answer Engine Optimization (AEO)
-                    built into one operating layer. Define your domain and entity model once, and Engenox
-                    handles SSR crawl checks, Schema.org graph validation, structured publishing, and AI
-                    citation tracking.
+                    Teams used to rely on manual SEO audits and guesswork to get cited by AI search.
+                    We built Engenox to unify search visibility, structured brand entities, answer-ready
+                    publishing, and AI citation tracking inside one automated layer.
                   </p>
                   <div className="px2-hero-ctas">
                     <Link href="/products/engenox" className="px2-cta-primary">
@@ -366,12 +368,12 @@ export default function ProductsSection() {
                 </div>
               </div>
 
-              {/* RIGHT: Accordion specs panel */}
-              <aside className="px2-specs-panel" aria-label="Engenox specifications">
+              {/* RIGHT: Accordion story panel */}
+              <aside className="px2-specs-panel" aria-label="Engenox story and approach">
                 <div className="px2-specs-header">
-                  <span className="px2-specs-eyebrow">SYS-ENX-01 · Specifications</span>
+                  <span className="px2-specs-eyebrow">Product Story · Built by Pixenox</span>
                   <p className="px2-specs-title">
-                    Capabilities, fit<br />&amp; deployment
+                    The challenge &amp;<br />how we tackled it
                   </p>
                 </div>
                 <Accordion items={engenoxItems} />
@@ -428,12 +430,12 @@ export default function ProductsSection() {
                 </div>
               </div>
 
-              {/* RIGHT: Accordion specs panel */}
-              <aside className="px2-specs-panel" aria-label="Unool specifications">
+              {/* RIGHT: Accordion story panel */}
+              <aside className="px2-specs-panel" aria-label="Unool story and approach">
                 <div className="px2-specs-header">
-                  <span className="px2-specs-eyebrow">SYS-UNL-02 · Architecture</span>
+                  <span className="px2-specs-eyebrow">Product Story · Live at unool.co</span>
                   <p className="px2-specs-title">
-                    Runtime, security<br />&amp; production
+                    The challenge &amp;<br />how we tackled it
                   </p>
                 </div>
                 <Accordion items={unoolItems} />
@@ -490,76 +492,6 @@ export default function ProductsSection() {
             </span>
           )}
         </button>
-      </div>
-
-      {/* ════════════════════════════════════════
-          PARTNERSHIPS LEDGER
-          Always SSR-visible for crawlers & JSON-LD
-      ════════════════════════════════════════ */}
-      <div className="px2-partnerships">
-        <div className="px2-partnerships__inner">
-
-          {/* Label column */}
-          <div className="px2-partnerships__label">
-            <span className="px2-partnerships__label-text">
-              Built With &amp;<br />
-              Operated By
-            </span>
-          </div>
-
-          {/* PTR-01: Flowtaris */}
-          <div className="px2-partner-cell">
-            <div>
-              <div className="px2-partner-cell__meta">
-                <span className="px2-partner-cell__code">PTR-01</span>
-                <span className="px2-partner-cell__role">Infrastructure &amp; Hosting Partner</span>
-              </div>
-              <h3 className="px2-partner-cell__name">Flowtaris</h3>
-            </div>
-            <p className="px2-partner-cell__desc">
-              Infrastructure, edge hosting, and operational delivery partner for Pixenox platforms,
-              keeping our production workloads fast and reliable.
-            </p>
-            <div className="px2-partner-cell__links">
-              {(['flowtaris.com', 'flowtaris.co', 'flowtaris.ai'] as const).map((domain) => (
-                <a
-                  key={domain}
-                  href={`https://${domain}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px2-domain-pill"
-                >
-                  <ArrowUpRight size={10} aria-hidden="true" />
-                  {domain}
-                </a>
-              ))}
-            </div>
-          </div>
-
-          {/* PTR-02: Deynold Danny */}
-          <div className="px2-partner-cell">
-            <div>
-              <div className="px2-partner-cell__meta">
-                <span className="px2-partner-cell__code">PTR-02</span>
-                <span className="px2-partner-cell__role">Creative &amp; Brand Strategist</span>
-              </div>
-              <h3 className="px2-partner-cell__name">Deynold Danny</h3>
-            </div>
-            <p className="px2-partner-cell__desc">
-              Creative direction, brand strategy, and visual identity across Pixenox products
-              and client launches, shaping how each platform looks and communicates.
-            </p>
-            <div className="px2-partner-cell__links">
-              {(['Brand Strategy', 'Creative Direction', 'Visual Identity'] as const).map(
-                (tag) => (
-                  <span key={tag} className="px2-scope-tag">
-                    {tag}
-                  </span>
-                ),
-              )}
-            </div>
-          </div>
-        </div>
       </div>
     </section>
   );
