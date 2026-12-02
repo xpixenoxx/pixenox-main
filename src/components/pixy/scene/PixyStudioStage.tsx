@@ -13,6 +13,7 @@ import {
   DualTabletValidationResult,
   PixyDualFieldTablet,
 } from "./PixyDualFieldTablet";
+import { PixyNotesTablet, PixyNotesTabletMode } from "./PixyNotesTablet";
 import {
   clamp,
   createSpring1D,
@@ -82,6 +83,9 @@ export interface PixyStudioStageProps {
   onEmailClearError?: () => void;
   onEmailHoverSfx?: () => void;
   onEmailSubmit?: (email: string, phone: string) => void;
+  /** When true, Pixy holds up the Notes/Check Tablet facing Pixy during the computing gap */
+  showNotesTablet?: boolean;
+  notesTabletMode?: PixyNotesTabletMode;
   inputTargetNDC?: { x: number; y: number } | null;
   hoveredPillNDC?: { x: number; y: number } | null;
   errorBurstId: number;
@@ -225,6 +229,8 @@ function RiggedPixyActor({
   onEmailClearError,
   onEmailHoverSfx,
   onEmailSubmit,
+  showNotesTablet = false,
+  notesTabletMode = "note",
   inputTargetNDC,
   hoveredPillNDC,
   errorBurstId,
@@ -910,6 +916,47 @@ function RiggedPixyActor({
   const torsoYawRef = useRef<number>(cameraFacingYaw);
   const audioEnergyRef = useRef<number>(0);
 
+  // Hand-held 3D Tablet Stylus Pen refs & scratch math (zero per-frame allocations)
+  const penGroupRef = useRef<THREE.Group>(null);
+  const penTargetRef = useRef<THREE.Group>(null);
+  const penScaleSpring = useRef(createSpring1D(0));
+  const penHandWorld = useMemo(() => new THREE.Vector3(), []);
+  const penTargetWorld = useMemo(() => new THREE.Vector3(), []);
+  const penDir = useMemo(() => new THREE.Vector3(), []);
+  const penNegY = useMemo(() => new THREE.Vector3(0, -1, 0), []);
+  const penQuat = useMemo(() => new THREE.Quaternion(), []);
+
+  const { penBodyMat, penAccentMat, penTipMat } = useMemo(() => {
+    const body = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color("#1e1b2e"),
+      roughness: 0.2,
+      metalness: 0.78,
+      clearcoat: 0.88,
+    });
+    const accent = new THREE.MeshStandardMaterial({
+      color: new THREE.Color("#c4b5fd"),
+      emissive: new THREE.Color("#a855f7"),
+      emissiveIntensity: 0.95,
+      roughness: 0.25,
+      metalness: 0.6,
+    });
+    const tip = new THREE.MeshStandardMaterial({
+      color: new THREE.Color("#e0f2fe"),
+      emissive: new THREE.Color("#67e8f9"),
+      emissiveIntensity: 1.45,
+      roughness: 0.15,
+    });
+    return { penBodyMat: body, penAccentMat: accent, penTipMat: tip };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      penBodyMat.dispose();
+      penAccentMat.dispose();
+      penTipMat.dispose();
+    };
+  }, [penBodyMat, penAccentMat, penTipMat]);
+
   useEffect(() => {
     if (!showServicesTablet) {
       setHoveredServiceId(null);
@@ -1237,6 +1284,22 @@ function RiggedPixyActor({
         targetGazeY = glanceUser ? -0.04 : 0.15;
         targetRoll = 0.115;
         torsoForwardLean = 0.035;
+      } else if (computingStyle === "tablet_note") {
+        // Noting down user's left-side conversation input with tablet pen onto Pixy-facing tablet!
+        const glanceUser = Math.sin(t * 1.45) > 0.86;
+        const scanX = Math.sin(t * 6.0) * 0.06;
+        targetGazeX = glanceUser ? 0.0 : 0.14 + scanX;
+        targetGazeY = glanceUser ? -0.04 : -0.27;
+        targetRoll = glanceUser ? 0.04 : 0.105;
+        torsoForwardLean = 0.056;
+      } else if (computingStyle === "tablet_check") {
+        // Observing/noticing the input the user just entered in the tablet (tab faces Pixy)!
+        const glanceUser = Math.sin(t * 1.55) > 0.82;
+        const readSweep = Math.sin(t * 3.8) * 0.05;
+        targetGazeX = glanceUser ? 0.0 : 0.13 + readSweep;
+        targetGazeY = glanceUser ? -0.04 : -0.26;
+        targetRoll = glanceUser ? 0.04 : 0.125;
+        torsoForwardLean = 0.052;
       } else if (computingStyle === "holo_wrist_scan") {
         // Reading left wrist holo-console, periodically flicking eyes up to check the user!
         const checkUser = Math.sin(t * 1.75) > 0.72;
@@ -1580,6 +1643,34 @@ function RiggedPixyActor({
           tUaL = { x: 0.29, y: -1.31, z: -0.46 };
           tFaL = { x: 0.53, y: -0.85, z: 1.09 };
           tHdL = { x: -0.14, y: -0.10, z: 0.14 };
+        } else if (computingStyle === "tablet_note") {
+          // NOTING WITH TABLET PEN (left-side conversation inputs):
+          // Left hand holds the tablet turned toward Pixy; right hand holds & scribbles with the 3D tablet pen!
+          const holdBob = Math.sin(t * 2.1) * 0.012;
+          const writeX = Math.sin(t * 6.0) * 0.065;
+          const writeY = Math.cos(t * 4.4) * 0.04;
+          const jotTap = Math.sin(t * 10.5) * 0.032;
+
+          tUaL = { x: -0.52, y: -0.32, z: -0.10 + holdBob };
+          tFaL = { x: -0.24, y: -0.74, z: 0.56 };
+          tHdL = { x: -0.34, y: -0.22, z: 0.14 };
+
+          tUaR = { x: -0.14, y: 1.02 + writeX * 0.55, z: -0.22 + writeY * 0.5 };
+          tFaR = { x: 0.08 + jotTap * 0.3, y: 1.24 + writeX * 1.05, z: -0.58 + writeY + jotTap * 0.5 };
+          tHdR = { x: -0.14 + jotTap, y: 0.38 + writeX * 0.75, z: -0.24 + writeY * 0.7 };
+        } else if (computingStyle === "tablet_check") {
+          // CHECKING TABLET (tablet inputs: Name, Services, Company+Role, Email+Phone):
+          // Left hand holds up the tablet while right hand rests thoughtfully on chin as Pixy checks it!
+          const holdBob = Math.sin(t * 2.1) * 0.012;
+          const tapOsc = Math.sin(t * 4.6);
+
+          tUaL = { x: -0.55, y: -0.35, z: -0.10 + holdBob };
+          tFaL = { x: -0.25, y: -0.78, z: 0.58 };
+          tHdL = { x: -0.40, y: -0.25, z: 0.15 };
+
+          tUaR = { x: -0.12, y: 1.28, z: -0.45 };
+          tFaR = { x: 0.24, y: 0.51, z: -0.90 + tapOsc * 0.03 };
+          tHdR = { x: -0.26, y: 0.16, z: -0.22 + tapOsc * 0.05 };
         } else if (computingStyle === "holo_wrist_scan") {
           // 2) HOLO WRIST SCAN (System Telemetry / Diagnostics):
           //    Left forearm held horizontally like a wrist console while right hand swipes & taps over it!
@@ -1967,6 +2058,38 @@ function RiggedPixyActor({
     applyCharSpaceChildDelta("Forearm_R", "UpperArm_R", faR.x, faR.y, faR.z);
     applyCharSpaceChildDelta("Hand_R", "Forearm_R", hdR.x, hdR.y, hdR.z);
 
+    // Sync 3D Tablet Stylus Pen directly into Pixy's right hand (`Hand_R`) aiming onto the Pixy-facing screen!
+    const showPenNow =
+      showNotesTablet && notesTabletMode === "note" && mood === "thinking";
+    const penS = stepSpring1D(penScaleSpring.current, showPenNow ? 1.0 : 0.0, 130, 18, dt);
+    if (penGroupRef.current && rootGroupRef.current && bones["Hand_R"]) {
+      penGroupRef.current.visible = showPenNow || penS > 0.02;
+      if (penGroupRef.current.visible) {
+        bones["Hand_R"].updateWorldMatrix(true, false);
+        bones["Hand_R"].getWorldPosition(penHandWorld);
+        rootGroupRef.current.worldToLocal(penHandWorld);
+
+        if (penTargetRef.current) {
+          penTargetRef.current.updateWorldMatrix(true, false);
+          penTargetRef.current.getWorldPosition(penTargetWorld);
+          rootGroupRef.current.worldToLocal(penTargetWorld);
+        } else {
+          penTargetWorld.set(penHandWorld.x + 0.04, penHandWorld.y - 0.05, penHandWorld.z + 0.04);
+        }
+
+        penDir.copy(penTargetWorld).sub(penHandWorld);
+        if (penDir.lengthSq() > 0.00001) {
+          penDir.normalize();
+          penQuat.setFromUnitVectors(penNegY, penDir);
+          penGroupRef.current.quaternion.copy(penQuat);
+          penGroupRef.current.position.copy(penHandWorld).addScaledVector(penDir, 0.026);
+        } else {
+          penGroupRef.current.position.copy(penHandWorld);
+        }
+        penGroupRef.current.scale.setScalar(Math.max(0.0001, penS));
+      }
+    }
+
     // -------------------------------------------------------
     // 4. EXPRESSIVE BOT BROW INDICATORS (`Pixy_Brows`)
     // -------------------------------------------------------
@@ -2068,8 +2191,13 @@ function RiggedPixyActor({
     );
     const openEyeMask = (1 - activeWinkMax) * (1 - wHappyCrescent);
 
+    const isTabletObserving =
+      mood === "thinking" &&
+      (computingStyle === "tablet_note" || computingStyle === "tablet_check");
     const wantHalfLid =
-      mood === "thinking" && computingStyle !== "budget_abacus"
+      mood === "thinking" &&
+      computingStyle !== "budget_abacus" &&
+      !isTabletObserving
         ? 0.96
         : liveEmotion === "flirty"
           ? 0.56
@@ -2091,7 +2219,7 @@ function RiggedPixyActor({
     );
     const wWelcomeWarm = stepSpring1D(
       ls.welcomeWarm,
-      (liveEmotion === "welcoming" ? 0.72 : 0) * openEyeMask * (1 - wHalfLid),
+      (liveEmotion === "welcoming" ? 0.72 : isTabletObserving ? 0.30 : 0) * openEyeMask * (1 - wHalfLid),
       110,
       20,
       dt
@@ -2111,9 +2239,13 @@ function RiggedPixyActor({
           ? 0.90
           : hoveredPillNDC
             ? 0.58
-            : liveEmotion === "curious" && mood !== "thinking"
-              ? 0.92
-              : 0) *
+            : isTabletObserving
+              ? computingStyle === "tablet_check"
+                ? 0.48
+                : 0.28
+              : liveEmotion === "curious" && mood !== "thinking"
+                ? 0.92
+                : 0) *
       openEyeMask *
       (1 - wHalfLid * 0.65),
       175,
@@ -2419,6 +2551,38 @@ function RiggedPixyActor({
 
       <group ref={rootGroupRef} position={[stageX, stageY, 0]} scale={actorScale}>
         <primitive object={clonedScene} />
+
+        {/* Sleek Obsidian-Amethyst Glass Notes/Verify Tablet (faces Pixy; covers conversation gap) */}
+        <PixyNotesTablet
+          visible={showNotesTablet}
+          mode={notesTabletMode}
+          torsoYawRef={torsoYawRef}
+          isMobile={isMobile}
+          penTargetRef={penTargetRef}
+        />
+
+        {/* Sleek 3D Tablet Stylus Pen gripped in Pixy's right hand when noting */}
+        <group ref={penGroupRef} visible={false}>
+          {/* Glowing stylus nib extending along -Y toward the Pixy-facing screen */}
+          <mesh position={[0, -0.068, 0]} rotation={[Math.PI, 0, 0]} material={penTipMat}>
+            <coneGeometry args={[0.0055, 0.020, 16]} />
+          </mesh>
+          {/* Main brushed-obsidian stylus shaft passing through Pixy's hand */}
+          <mesh position={[0, 0.008, 0]} material={penBodyMat} castShadow>
+            <cylinderGeometry args={[0.0068, 0.0056, 0.136, 20]} />
+          </mesh>
+          {/* Glowing amethyst grip & tail bands visible out the top of Pixy's hand */}
+          <mesh position={[0, 0.056, 0]} material={penAccentMat}>
+            <cylinderGeometry args={[0.0074, 0.0074, 0.012, 20]} />
+          </mesh>
+          <mesh position={[0, -0.038, 0]} material={penAccentMat}>
+            <cylinderGeometry args={[0.0066, 0.0066, 0.010, 20]} />
+          </mesh>
+          {/* Rounded stylus cap */}
+          <mesh position={[0, 0.078, 0]} material={penBodyMat}>
+            <sphereGeometry args={[0.0068, 16, 12]} />
+          </mesh>
+        </group>
 
         {/* Sleek Obsidian-Amethyst Glass Tablet for Services Selection */}
         <PixyServicesTablet

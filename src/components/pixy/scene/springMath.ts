@@ -39,7 +39,9 @@ export type PixyComputingStyle =
   | "temple_eureka"
   | "budget_abacus"
   | "architect_draft"
-  | "uplink_encrypt";
+  | "uplink_encrypt"
+  | "tablet_note"
+  | "tablet_check";
 
 export interface Spring1D {
   value: number;

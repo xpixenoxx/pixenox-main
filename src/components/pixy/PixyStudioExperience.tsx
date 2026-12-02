@@ -27,6 +27,7 @@ import type {
   PixyReactiveMood,
   PixySpeechGestureStyle,
 } from "./scene/springMath";
+import type { PixyNotesTabletMode } from "./scene/PixyNotesTablet";
 import type { PixyTouchZone } from "./scene/PixyStudioStage";
 import { SpeechPlaybackHandle, usePixyAudio } from "./audio/usePixyAudio";
 import { DialogueStack } from "./ui/DialogueStack";
@@ -320,6 +321,7 @@ export function PixyStudioExperience() {
   const [typingNodId, setTypingNodId] = useState(0);
   const [errorMoodActive, setErrorMoodActive] = useState(false);
   const [submissionStatus, setSubmissionStatus] = useState<string | null>(null);
+  const [lastInputSource, setLastInputSource] = useState<"tablet" | "conversation" | null>(null);
 
   const historyRef = useRef<HistorySnapshot[]>([]);
   const [historyDepth, setHistoryDepth] = useState(0);
@@ -674,7 +676,12 @@ export function PixyStudioExperience() {
       nextStep: StepId,
       nextFormData: FormData,
       userInput?: string,
-      options?: { skipHistory?: boolean; nextFlowMode?: "project" | "hello"; replayShowup?: boolean }
+      options?: {
+        skipHistory?: boolean;
+        nextFlowMode?: "project" | "hello";
+        replayShowup?: boolean;
+        inputSource?: "tablet" | "conversation" | null;
+      }
     ) => {
       unlockAudio(false);
       stopSpeech();
@@ -690,6 +697,15 @@ export function PixyStudioExperience() {
       setCheckinGazeActive(false);
       hasSpokenCheckinForStepRef.current = false;
       isCheckinSpeakingRef.current = false;
+      if (options?.replayShowup) {
+        setLastInputSource(null);
+      } else if (options?.inputSource !== undefined) {
+        setLastInputSource(options.inputSource);
+      } else if (userInput) {
+        setLastInputSource("conversation");
+      } else {
+        setLastInputSource(null);
+      }
       fireGesture(options?.replayShowup ? "showup" : "affirm_lock");
 
       if (options?.nextFlowMode) setFlowMode(options.nextFlowMode);
@@ -795,6 +811,7 @@ export function PixyStudioExperience() {
     setIsCheckinTurn(false);
     setIsWildcardTurn(false);
     setWildcardRejectCount(0);
+    setLastInputSource(null);
     hasSpokenCheckinForStepRef.current = false;
     isCheckinSpeakingRef.current = false;
     requestVersionRef.current += 1;
@@ -834,7 +851,9 @@ export function PixyStudioExperience() {
         updated.uploadedFile ? `Attachment: ${updated.uploadedFile.name}` : null,
       ].filter(Boolean);
 
-      advanceToStep("complete", updated, email);
+      advanceToStep("complete", updated, email, {
+        inputSource: "tablet",
+      });
 
       try {
         const res = await fetch("/api/contact", {
@@ -867,7 +886,9 @@ export function PixyStudioExperience() {
         playSfx("click");
         setIsWildcardTurn(false);
         const next = { ...formData, services: service };
-        advanceToStep(formData.name.trim() ? "company" : "name", next, service);
+        advanceToStep(formData.name.trim() ? "company" : "name", next, service, {
+          inputSource: "tablet",
+        });
         return;
       }
 
@@ -972,7 +993,10 @@ export function PixyStudioExperience() {
             ? "company"
             : "services",
         next,
-        name
+        name,
+        {
+          inputSource: "tablet",
+        }
       );
     },
     [advanceToStep, flowMode, formData, playSfx]
@@ -992,7 +1016,9 @@ export function PixyStudioExperience() {
     (company: string, jobTitle: string) => {
       playSfx("click");
       const next = { ...formData, company, jobTitle };
-      advanceToStep("budget", next, `${jobTitle} at ${company}`);
+      advanceToStep("budget", next, `${jobTitle} at ${company}`, {
+        inputSource: "tablet",
+      });
     },
     [advanceToStep, formData, playSfx]
   );
@@ -1028,6 +1054,21 @@ export function PixyStudioExperience() {
     !checkinGazeActive &&
     (isThinking || (Boolean(activeLine) && !playbackHandle));
 
+  /**
+   * Show Pixy's Notes/Verify Tablet across the computing gap right after user input:
+   * - Tablet input (name, services, company, email) -> Pixy checks it on the tablet ("check")
+   * - Left-side conversation input (intro, budget, launch, project) -> Pixy jots it down on the tablet ("note")
+   */
+  const showNotesTablet =
+    isComputing &&
+    msgIndex === 0 &&
+    lastInputSource !== null &&
+    !isWildcardTurn &&
+    !isCheckinTurn;
+
+  const notesTabletMode: PixyNotesTabletMode =
+    lastInputSource === "tablet" ? "check" : "note";
+
   const isActivelySpeaking =
     !isThinking &&
     Boolean(playbackHandle) &&
@@ -1062,18 +1103,33 @@ export function PixyStudioExperience() {
   const activeEmotion: PixyEmotion = useMemo(() => {
     if (errorMoodActive) return "oops";
     if (checkinGazeActive) return "curious";
-    if (isComputing) return step === "budget" || step === "launch" ? "sassy" : "curious";
+    if (isComputing) {
+      if (showNotesTablet) return "curious";
+      return step === "budget" || step === "launch" ? "sassy" : "curious";
+    }
     if (step === "budget" && !isActivelySpeaking) return "sassy";
     if (inputFocused && step === "project") return "curious";
     if (inputFocused && step === "email") return "welcoming";
     return sentenceEmotion;
-  }, [checkinGazeActive, errorMoodActive, inputFocused, isActivelySpeaking, isComputing, sentenceEmotion, step]);
+  }, [
+    checkinGazeActive,
+    errorMoodActive,
+    inputFocused,
+    isActivelySpeaking,
+    isComputing,
+    sentenceEmotion,
+    showNotesTablet,
+    step,
+  ]);
 
   /**
    * Context-matched computing action whenever "PIXY IS COMPUTING" is visible
    * (both on initial step fetch AND during every 3–5s line-to-line TTS pause!).
    */
   const computingStyle: PixyComputingStyle = useMemo(() => {
+    if (showNotesTablet) {
+      return notesTabletMode === "check" ? "tablet_check" : "tablet_note";
+    }
     if (step === "complete" || step === "careers_redirect") {
       return msgIndex === 0 ? "uplink_encrypt" : "temple_eureka";
     }
@@ -1096,7 +1152,7 @@ export function PixyStudioExperience() {
     // "name" and general turns: finger-on-chin thinking first, then temple eureka / wrist scan on follow-up lines
     if (msgIndex === 0) return "chin_ponder";
     return msgIndex % 2 === 1 ? "temple_eureka" : "holo_wrist_scan";
-  }, [isThinking, msgIndex, step]);
+  }, [isThinking, msgIndex, notesTabletMode, showNotesTablet, step]);
 
   /**
    * Exact Turn-Based Orientation Contract:
@@ -1136,6 +1192,7 @@ export function PixyStudioExperience() {
 
   const isServicesQuestionPhase =
     step === "services" &&
+    !showNotesTablet &&
     (isWildcardTurn ||
       (!isThinking &&
         (isSequenceReadyForControls ||
@@ -1143,18 +1200,21 @@ export function PixyStudioExperience() {
 
   const isNameQuestionPhase =
     step === "name" &&
+    !showNotesTablet &&
     !isThinking &&
     (isSequenceReadyForControls ||
       (messages.length > 0 && msgIndex >= messages.length - 1));
 
   const isCompanyQuestionPhase =
     step === "company" &&
+    !showNotesTablet &&
     !isThinking &&
     (isSequenceReadyForControls ||
       (messages.length > 0 && msgIndex >= messages.length - 1));
 
   const isEmailQuestionPhase =
     step === "email" &&
+    !showNotesTablet &&
     !isThinking &&
     (isSequenceReadyForControls ||
       (messages.length > 0 && msgIndex >= messages.length - 1));
@@ -1179,6 +1239,8 @@ export function PixyStudioExperience() {
         gazeMode={gazeMode}
         speechStyle={speechStyle}
         computingStyle={computingStyle}
+        showNotesTablet={showNotesTablet}
+        notesTabletMode={notesTabletMode}
         showServicesTablet={isServicesQuestionPhase}
         servicesInteractive={step === "services" && (isSequenceReadyForControls || isWildcardTurn)}
         servicesDisabled={isThinking}
