@@ -638,6 +638,53 @@
   transform: scale(0.97);
 }
 
+/* Dual-Field Obsidian-Amethyst Glass Tablet (Company+Role / Email+Phone) */
+.pixy-dual-tablet-screen {
+  width: 204px;
+  min-height: 248px;
+  padding: 0.68rem 0.74rem 0.66rem;
+}
+
+.pixy-dual-tablet-screen.is-mobile {
+  width: 170px;
+  min-height: 214px;
+  padding: 0.54rem 0.58rem;
+}
+
+.pixy-dual-tablet-screen__form {
+  gap: 0.44rem;
+  margin-top: 0.45rem;
+}
+
+.pixy-dual-tablet-screen__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.pixy-dual-tablet-screen .pixy-tablet-screen__label {
+  font-size: 11.5px;
+}
+
+.pixy-dual-tablet-screen .pixy-tablet-screen__input {
+  padding: 0.38rem 0.5rem;
+  font-size: 12px;
+}
+
+.pixy-dual-tablet-screen.is-mobile .pixy-tablet-screen__label {
+  font-size: 10.5px;
+}
+
+.pixy-dual-tablet-screen.is-mobile .pixy-tablet-screen__input {
+  padding: 0.32rem 0.44rem;
+  font-size: 11px;
+}
+
+.pixy-tablet-screen__input.has-field-error {
+  border-color: rgba(248, 113, 113, 0.85);
+  background: rgba(239, 68, 68, 0.08);
+}
+
 .pixy-scope .glass-scroll::-webkit-scrollbar {
   width: 4px;
 }

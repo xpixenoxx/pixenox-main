@@ -32,7 +32,6 @@ import { SpeechPlaybackHandle, usePixyAudio } from "./audio/usePixyAudio";
 import { DialogueStack } from "./ui/DialogueStack";
 import {
   InputFocusNDC,
-  MinimalDualInput,
   MinimalProjectInput,
 } from "./ui/MinimalInput";
 import {
@@ -979,6 +978,47 @@ export function PixyStudioExperience() {
     [advanceToStep, flowMode, formData, playSfx]
   );
 
+  const validateCompanyInput = useCallback((comp: string, role: string) => {
+    if (!comp) {
+      return { message: "Drop the company or venture name first", field: "first" as const };
+    }
+    if (!role) {
+      return { message: "Tell Pixy what seat you're driving from too", field: "second" as const };
+    }
+    return null;
+  }, []);
+
+  const handleCompanySubmit = useCallback(
+    (company: string, jobTitle: string) => {
+      playSfx("click");
+      const next = { ...formData, company, jobTitle };
+      advanceToStep("budget", next, `${jobTitle} at ${company}`);
+    },
+    [advanceToStep, formData, playSfx]
+  );
+
+  const validateEmailInput = useCallback((email: string, phone: string) => {
+    if (!email) {
+      return {
+        message: "Drop your email so we don't become missed connections",
+        field: "first" as const,
+      };
+    }
+    if (!EMAIL_REGEX.test(email)) {
+      return {
+        message: "Give Pixy a real email (e.g. name@domain.com)",
+        field: "first" as const,
+      };
+    }
+    if (phone && phone.replace(/[\s+()-]/g, "").length < 7) {
+      return {
+        message: "Those digits look a little short — check the number",
+        field: "second" as const,
+      };
+    }
+    return null;
+  }, []);
+
   /**
    * True whenever "PIXY IS COMPUTING" is shown in DialogueStack —
    * covers BOTH initial Groq turn generation (`isThinking`) AND the 3–5s
@@ -1107,6 +1147,18 @@ export function PixyStudioExperience() {
     (isSequenceReadyForControls ||
       (messages.length > 0 && msgIndex >= messages.length - 1));
 
+  const isCompanyQuestionPhase =
+    step === "company" &&
+    !isThinking &&
+    (isSequenceReadyForControls ||
+      (messages.length > 0 && msgIndex >= messages.length - 1));
+
+  const isEmailQuestionPhase =
+    step === "email" &&
+    !isThinking &&
+    (isSequenceReadyForControls ||
+      (messages.length > 0 && msgIndex >= messages.length - 1));
+
   return (
     <section
       ref={stageRootRef}
@@ -1144,6 +1196,30 @@ export function PixyStudioExperience() {
         onNameClearError={clearValidationError}
         onNameHoverSfx={() => playSfx("hover")}
         onNameSubmit={handleNameSubmit}
+        showCompanyTablet={isCompanyQuestionPhase}
+        companyTabletInteractive={step === "company" && isSequenceReadyForControls}
+        companyInitialValue={formData.company}
+        roleInitialValue={formData.jobTitle}
+        companyErrorMessage={validationError}
+        validateCompany={validateCompanyInput}
+        onCompanyFocusChange={handleInputFocusChange}
+        onCompanyTypingPulse={handleUserKeystroke}
+        onCompanyValidationError={triggerValidationError}
+        onCompanyClearError={clearValidationError}
+        onCompanyHoverSfx={() => playSfx("hover")}
+        onCompanySubmit={handleCompanySubmit}
+        showEmailTablet={isEmailQuestionPhase}
+        emailTabletInteractive={step === "email" && isSequenceReadyForControls}
+        emailInitialValue={formData.email}
+        phoneInitialValue={formData.phone}
+        emailErrorMessage={validationError}
+        validateEmail={validateEmailInput}
+        onEmailFocusChange={handleInputFocusChange}
+        onEmailTypingPulse={handleUserKeystroke}
+        onEmailValidationError={triggerValidationError}
+        onEmailClearError={clearValidationError}
+        onEmailHoverSfx={() => playSfx("hover")}
+        onEmailSubmit={submitLeadAndComplete}
         inputTargetNDC={inputTargetNDC}
         hoveredPillNDC={hoveredPillNDC}
         errorBurstId={errorBurstId}
@@ -1239,28 +1315,12 @@ export function PixyStudioExperience() {
                   )}
 
                   {step === "company" && (
-                    <MinimalDualInput
-                      firstPlaceholder="Company or venture…"
-                      secondPlaceholder="Your role…"
-                      initialFirst={formData.company}
-                      initialSecond={formData.jobTitle}
-                      errorMessage={validationError}
-                      onFocusChange={handleInputFocusChange}
-                      onTypingPulse={handleUserKeystroke}
-                      onValidationError={triggerValidationError}
-                      onClearError={clearValidationError}
-                      onHoverSfx={() => playSfx("hover")}
-                      validate={(comp, role) => {
-                        if (!comp) return "Drop the company or venture name first";
-                        if (!role) return "Tell Pixy what seat you're driving from too";
-                        return null;
-                      }}
-                      onSubmit={(company, jobTitle) => {
-                        playSfx("click");
-                        const next = { ...formData, company, jobTitle };
-                        advanceToStep("budget", next, `${jobTitle} at ${company}`);
-                      }}
-                    />
+                    <div className="flex flex-wrap items-center gap-2.5 text-xs tracking-wide text-white/65">
+                      <span className="inline-flex items-center gap-2 rounded-full border border-purple-300/30 bg-white/[0.06] px-3.5 py-2 backdrop-blur-md">
+                        <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 animate-pulse" />
+                        <span>Enter your company &amp; role directly on Pixy&apos;s tablet</span>
+                      </span>
+                    </div>
                   )}
 
                   {step === "budget" && (
@@ -1313,30 +1373,12 @@ export function PixyStudioExperience() {
                   )}
 
                   {step === "email" && (
-                    <MinimalDualInput
-                      firstPlaceholder="you@company.com"
-                      secondPlaceholder="Phone (optional)"
-                      firstType="email"
-                      secondType="tel"
-                      initialFirst={formData.email}
-                      initialSecond={formData.phone}
-                      submitLabel="Send to Pixenox"
-                      errorMessage={validationError}
-                      onFocusChange={handleInputFocusChange}
-                      onTypingPulse={handleUserKeystroke}
-                      onValidationError={triggerValidationError}
-                      onClearError={clearValidationError}
-                      onHoverSfx={() => playSfx("hover")}
-                      validate={(email, phone) => {
-                        if (!email) return "Drop your email so we don't become missed connections";
-                        if (!EMAIL_REGEX.test(email))
-                          return "Give Pixy a real email (e.g. name@domain.com)";
-                        if (phone && phone.replace(/[\s+()-]/g, "").length < 7)
-                          return "Those digits look a little short — check the number";
-                        return null;
-                      }}
-                      onSubmit={submitLeadAndComplete}
-                    />
+                    <div className="flex flex-wrap items-center gap-2.5 text-xs tracking-wide text-white/65">
+                      <span className="inline-flex items-center gap-2 rounded-full border border-purple-300/30 bg-white/[0.06] px-3.5 py-2 backdrop-blur-md">
+                        <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 animate-pulse" />
+                        <span>Enter your email &amp; phone directly on Pixy&apos;s tablet</span>
+                      </span>
+                    </div>
                   )}
 
                   {(step === "complete" || step === "culture") && (

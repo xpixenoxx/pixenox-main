@@ -10,6 +10,10 @@ import type { PixyAutonomousGesture } from "../ui/StudioControls";
 import { PixyNameTablet } from "./PixyNameTablet";
 import { PixyServicesTablet } from "./PixyServicesTablet";
 import {
+  DualTabletValidationResult,
+  PixyDualFieldTablet,
+} from "./PixyDualFieldTablet";
+import {
   clamp,
   createSpring1D,
   createSpring2D,
@@ -52,6 +56,32 @@ export interface PixyStudioStageProps {
   onNameClearError?: () => void;
   onNameHoverSfx?: () => void;
   onNameSubmit?: (val: string) => void;
+  /** When true, Pixy holds up the obsidian-glass Tablet for Company & Role */
+  showCompanyTablet?: boolean;
+  companyTabletInteractive?: boolean;
+  companyInitialValue?: string;
+  roleInitialValue?: string;
+  companyErrorMessage?: string | null;
+  validateCompany?: (company: string, role: string) => DualTabletValidationResult;
+  onCompanyFocusChange?: (focused: boolean, ndc: { x: number; y: number } | null) => void;
+  onCompanyTypingPulse?: () => void;
+  onCompanyValidationError?: (msg: string) => void;
+  onCompanyClearError?: () => void;
+  onCompanyHoverSfx?: () => void;
+  onCompanySubmit?: (company: string, role: string) => void;
+  /** When true, Pixy holds up the obsidian-glass Tablet for Email & Phone */
+  showEmailTablet?: boolean;
+  emailTabletInteractive?: boolean;
+  emailInitialValue?: string;
+  phoneInitialValue?: string;
+  emailErrorMessage?: string | null;
+  validateEmail?: (email: string, phone: string) => DualTabletValidationResult;
+  onEmailFocusChange?: (focused: boolean, ndc: { x: number; y: number } | null) => void;
+  onEmailTypingPulse?: () => void;
+  onEmailValidationError?: (msg: string) => void;
+  onEmailClearError?: () => void;
+  onEmailHoverSfx?: () => void;
+  onEmailSubmit?: (email: string, phone: string) => void;
   inputTargetNDC?: { x: number; y: number } | null;
   hoveredPillNDC?: { x: number; y: number } | null;
   errorBurstId: number;
@@ -171,6 +201,30 @@ function RiggedPixyActor({
   onNameClearError,
   onNameHoverSfx,
   onNameSubmit,
+  showCompanyTablet = false,
+  companyTabletInteractive = false,
+  companyInitialValue = "",
+  roleInitialValue = "",
+  companyErrorMessage = null,
+  validateCompany,
+  onCompanyFocusChange,
+  onCompanyTypingPulse,
+  onCompanyValidationError,
+  onCompanyClearError,
+  onCompanyHoverSfx,
+  onCompanySubmit,
+  showEmailTablet = false,
+  emailTabletInteractive = false,
+  emailInitialValue = "",
+  phoneInitialValue = "",
+  emailErrorMessage = null,
+  validateEmail,
+  onEmailFocusChange,
+  onEmailTypingPulse,
+  onEmailValidationError,
+  onEmailClearError,
+  onEmailHoverSfx,
+  onEmailSubmit,
   inputTargetNDC,
   hoveredPillNDC,
   errorBurstId,
@@ -1158,8 +1212,8 @@ function RiggedPixyActor({
         targetGazeY = -0.10;
         targetRoll = 0.095;
       }
-    } else if (showNameTablet) {
-      // NAME TABLET PRESENTATION:
+    } else if (showNameTablet || showCompanyTablet || showEmailTablet) {
+      // FORM TABLET PRESENTATION (Name / Company+Role / Email+Phone):
       // Pixy faces the user with a charming playful tilt while holding & pointing to the Tablet!
       stageConvoYawTarget = cameraFacingYaw;
       torsoForwardLean = 0.038;
@@ -1481,7 +1535,7 @@ function RiggedPixyActor({
       } else if (isDramaticReject) {
         // Dramatic & flirty "oh no, we are NOT into that" wave-off while left hand keeps holding tablet
         const wag = Math.sin(dramaticPhase * Math.PI * 5.0) * dramaticEnv;
-        if (showServicesTablet || showNameTablet) {
+        if (showServicesTablet || showNameTablet || showCompanyTablet || showEmailTablet) {
           const holdBob = Math.sin(t * 2.1) * 0.012;
           tUaL = { x: -0.55, y: -0.35, z: -0.10 + holdBob };
           tFaL = { x: -0.25, y: -0.78, z: 0.58 };
@@ -1494,9 +1548,9 @@ function RiggedPixyActor({
         tUaR = { x: -0.14, y: 0.56 * dramaticEnv + 0.25, z: -0.16 };
         tFaR = { x: -0.12, y: 0.72 * dramaticEnv + 0.32, z: -0.96 * dramaticEnv + wag * 0.30 };
         tHdR = { x: -0.08, y: wag * 0.26, z: wag * 0.34 };
-      } else if (showServicesTablet || showNameTablet) {
+      } else if (showServicesTablet || showNameTablet || showCompanyTablet || showEmailTablet) {
         // =========================================================================
-        // HANDHELD TABLET POSE (Name & Services Tabs):
+        // HANDHELD TABLET POSE (Name, Services, Company+Role, Email+Phone Tabs):
         // Left hand (viewer's right) grips top bezel of Tablet;
         // Right hand (viewer's left) reaches across chest to present & point!
         // =========================================================================
@@ -2398,6 +2452,64 @@ function RiggedPixyActor({
           onClearError={onNameClearError}
           onHoverSfx={onNameHoverSfx}
           onSubmit={(val) => onNameSubmit?.(val)}
+        />
+
+        {/* Sleek Obsidian-Amethyst Glass Tablet for Company & Role */}
+        <PixyDualFieldTablet
+          visible={showCompanyTablet}
+          interactive={companyTabletInteractive}
+          torsoYawRef={torsoYawRef}
+          isMobile={isMobile}
+          badge="PIXY // VENTURE"
+          firstId="pixy-tablet-company-input"
+          secondId="pixy-tablet-role-input"
+          firstLabel="Company :"
+          secondLabel="Role :"
+          firstPlaceholder="Company or venture…"
+          secondPlaceholder="Your role…"
+          firstAutoComplete="organization"
+          secondAutoComplete="organization-title"
+          submitLabel="Continue"
+          initialFirst={companyInitialValue}
+          initialSecond={roleInitialValue}
+          errorMessage={companyErrorMessage}
+          validate={validateCompany ?? (() => null)}
+          onFocusChange={onCompanyFocusChange}
+          onTypingPulse={onCompanyTypingPulse}
+          onValidationError={onCompanyValidationError}
+          onClearError={onCompanyClearError}
+          onHoverSfx={onCompanyHoverSfx}
+          onSubmit={(comp, role) => onCompanySubmit?.(comp, role)}
+        />
+
+        {/* Sleek Obsidian-Amethyst Glass Tablet for Email & Phone */}
+        <PixyDualFieldTablet
+          visible={showEmailTablet}
+          interactive={emailTabletInteractive}
+          torsoYawRef={torsoYawRef}
+          isMobile={isMobile}
+          badge="PIXY // UPLINK"
+          firstId="pixy-tablet-email-input"
+          secondId="pixy-tablet-phone-input"
+          firstLabel="Email :"
+          secondLabel="Phone No :"
+          firstPlaceholder="you@company.com"
+          secondPlaceholder="Phone (optional)"
+          firstType="email"
+          secondType="tel"
+          firstAutoComplete="email"
+          secondAutoComplete="tel"
+          submitLabel="Send to Pixenox"
+          initialFirst={emailInitialValue}
+          initialSecond={phoneInitialValue}
+          errorMessage={emailErrorMessage}
+          validate={validateEmail ?? (() => null)}
+          onFocusChange={onEmailFocusChange}
+          onTypingPulse={onEmailTypingPulse}
+          onValidationError={onEmailValidationError}
+          onClearError={onEmailClearError}
+          onHoverSfx={onEmailHoverSfx}
+          onSubmit={(email, phone) => onEmailSubmit?.(email, phone)}
         />
 
         {/* Fast O(1) bounding-box hit proxy (`meshBounds`) so pointer events never CPU-skin 35k triangles! */}
