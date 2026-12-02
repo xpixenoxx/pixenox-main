@@ -513,8 +513,30 @@ export function usePixyAudio({
   } | null>(null);
 
   const prefetchCacheRef = useRef<Map<string, ArrayBuffer>>(new Map());
+  const decodedCacheRef = useRef<
+    Map<
+      string,
+      {
+        audioBuffer: AudioBuffer;
+        acoustic: AcousticAnalysis;
+        phonemes: PhonemeKeyframe[];
+      }
+    >
+  >(new Map());
   const inFlightMapRef = useRef<Map<string, Promise<ArrayBuffer | null>>>(new Map());
-  const serialQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+
+  interface TtsTask {
+    clean: string;
+    priority: boolean;
+    gen: number;
+    controller: AbortController;
+    resolve: (buf: ArrayBuffer | null) => void;
+    promise: Promise<ArrayBuffer | null>;
+  }
+
+  const taskQueueRef = useRef<TtsTask[]>([]);
+  const activeTaskRef = useRef<TtsTask | null>(null);
+  const prefetchGenRef = useRef(0);
 
   const sessionCounterRef = useRef(0);
   const isPlayingRealAudioRef = useRef(false);
@@ -549,6 +571,94 @@ export function usePixyAudio({
     return audioCtxRef.current;
   }, []);
 
+  const prepareDecodedSpeech = useCallback(
+    async (ctx: AudioContext, rawBuf: ArrayBuffer, cleanText: string) => {
+      const cached = decodedCacheRef.current.get(cleanText);
+      if (cached) return cached;
+
+      const audioBuffer = await ctx.decodeAudioData(rawBuf.slice(0));
+      const acoustic = analyzeSpeechAudio(audioBuffer, 120);
+      const phonemes = buildDigraphPhonemeTimeline(cleanText);
+      const prepared = { audioBuffer, acoustic, phonemes };
+
+      if (decodedCacheRef.current.size >= 16) {
+        const oldest = decodedCacheRef.current.keys().next().value;
+        if (oldest) decodedCacheRef.current.delete(oldest);
+      }
+      decodedCacheRef.current.set(cleanText, prepared);
+      return prepared;
+    },
+    []
+  );
+
+  const pumpQueueRef = useRef<() => void>(() => {});
+
+  const pumpQueue = useCallback(() => {
+    if (activeTaskRef.current || taskQueueRef.current.length === 0) return;
+
+    const nextTask = taskQueueRef.current.shift()!;
+    // Drop stale background prefetches immediately without hitting the server!
+    if (!nextTask.priority && nextTask.gen !== prefetchGenRef.current) {
+      inFlightMapRef.current.delete(nextTask.clean);
+      nextTask.resolve(null);
+      pumpQueueRef.current();
+      return;
+    }
+
+    const hit = prefetchCacheRef.current.get(nextTask.clean);
+    if (hit) {
+      inFlightMapRef.current.delete(nextTask.clean);
+      nextTask.resolve(hit);
+      pumpQueueRef.current();
+      return;
+    }
+
+    activeTaskRef.current = nextTask;
+    const timeoutId = setTimeout(() => nextTask.controller.abort(), 14000);
+
+    fetch("/api/pixy/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: nextTask.clean }),
+      signal: nextTask.controller.signal,
+    })
+      .then(async (res) => {
+        clearTimeout(timeoutId);
+        if (!res.ok) return null;
+        const buf = await res.arrayBuffer();
+        if (buf.byteLength < 100) return null;
+
+        if (prefetchCacheRef.current.size >= 16) {
+          const oldest = prefetchCacheRef.current.keys().next().value;
+          if (oldest) prefetchCacheRef.current.delete(oldest);
+        }
+        prefetchCacheRef.current.set(nextTask.clean, buf);
+
+        // Pre-decode & pre-analyze immediately while previous line is still speaking!
+        const ctx = audioCtxRef.current;
+        if (ctx) {
+          void prepareDecodedSpeech(ctx, buf, nextTask.clean).catch(() => {});
+        }
+        return buf;
+      })
+      .catch(() => {
+        clearTimeout(timeoutId);
+        return null;
+      })
+      .then((buf) => {
+        inFlightMapRef.current.delete(nextTask.clean);
+        if (activeTaskRef.current === nextTask) {
+          activeTaskRef.current = null;
+        }
+        nextTask.resolve(buf);
+        pumpQueueRef.current();
+      });
+  }, [prepareDecodedSpeech]);
+
+  useEffect(() => {
+    pumpQueueRef.current = pumpQueue;
+  }, [pumpQueue]);
+
   const stopSpeech = useCallback(() => {
     sessionCounterRef.current += 1;
     if (activeSourceRef.current) {
@@ -572,51 +682,80 @@ export function usePixyAudio({
     isPlayingRealAudioRef.current = false;
   }, []);
 
-  const fetchTtsBuffer = useCallback(async (clean: string): Promise<ArrayBuffer | null> => {
-    const cached = prefetchCacheRef.current.get(clean);
-    if (cached) return cached;
+  const cancelPrefetches = useCallback(() => {
+    prefetchGenRef.current += 1;
 
-    const existingInFlight = inFlightMapRef.current.get(clean);
-    if (existingInFlight) return existingInFlight;
+    // Abort any stale non-priority fetch so the new turn takes over immediately
+    const active = activeTaskRef.current;
+    if (active && !active.priority) {
+      active.controller.abort();
+    }
 
-    const jobPromise: Promise<ArrayBuffer | null> = serialQueueRef.current
-      .catch(() => {})
-      .then(async () => {
-        const hit = prefetchCacheRef.current.get(clean);
-        if (hit) return hit;
+    const remaining: TtsTask[] = [];
+    for (const task of taskQueueRef.current) {
+      if (task.priority) {
+        remaining.push(task);
+      } else {
+        inFlightMapRef.current.delete(task.clean);
+        task.resolve(null);
+      }
+    }
+    taskQueueRef.current = remaining;
+  }, []);
 
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 15000);
-        try {
-          const res = await fetch("/api/pixy/tts", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: clean }),
-            signal: controller.signal,
-          });
-          clearTimeout(timeoutId);
-          if (!res.ok) return null;
-          const buf = await res.arrayBuffer();
-          if (buf.byteLength < 100) return null;
+  const fetchTtsBuffer = useCallback(
+    (clean: string, priority = false): Promise<ArrayBuffer | null> => {
+      const cached = prefetchCacheRef.current.get(clean);
+      if (cached) return Promise.resolve(cached);
 
-          if (prefetchCacheRef.current.size >= 14) {
-            const oldest = prefetchCacheRef.current.keys().next().value;
-            if (oldest) prefetchCacheRef.current.delete(oldest);
+      const existingInFlight = inFlightMapRef.current.get(clean);
+      if (existingInFlight) {
+        if (priority) {
+          // Promote queued task to priority front-of-line
+          const idx = taskQueueRef.current.findIndex((t) => t.clean === clean);
+          if (idx > 0) {
+            const [task] = taskQueueRef.current.splice(idx, 1);
+            task.priority = true;
+            taskQueueRef.current.unshift(task);
+          } else if (idx === 0) {
+            taskQueueRef.current[0].priority = true;
           }
-          prefetchCacheRef.current.set(clean, buf);
-          return buf;
-        } catch {
-          clearTimeout(timeoutId);
-          return null;
-        } finally {
-          inFlightMapRef.current.delete(clean);
+          if (activeTaskRef.current?.clean === clean) {
+            activeTaskRef.current.priority = true;
+          }
         }
+        return existingInFlight;
+      }
+
+      let resolveFn!: (buf: ArrayBuffer | null) => void;
+      const promise = new Promise<ArrayBuffer | null>((resolve) => {
+        resolveFn = resolve;
       });
 
-    inFlightMapRef.current.set(clean, jobPromise);
-    serialQueueRef.current = jobPromise;
-    return jobPromise;
-  }, []);
+      const task: TtsTask = {
+        clean,
+        priority,
+        gen: prefetchGenRef.current,
+        controller: new AbortController(),
+        resolve: resolveFn,
+        promise,
+      };
+
+      inFlightMapRef.current.set(clean, promise);
+      if (priority) {
+        // Abort any stale background prefetch if a priority line needs Kokoro right now
+        if (activeTaskRef.current && !activeTaskRef.current.priority) {
+          activeTaskRef.current.controller.abort();
+        }
+        taskQueueRef.current.unshift(task);
+      } else {
+        taskQueueRef.current.push(task);
+      }
+      pumpQueue();
+      return promise;
+    },
+    [pumpQueue]
+  );
 
   const playDecodedBuffer = useCallback(
     async (
@@ -633,13 +772,14 @@ export function usePixyAudio({
       };
 
       try {
-        const audioBuffer = await ctx.decodeAudioData(rawBuf.slice(0));
+        const { audioBuffer, acoustic, phonemes } = await prepareDecodedSpeech(
+          ctx,
+          rawBuf,
+          cleanText
+        );
         if (!soundEnabledRef.current || sessionCounterRef.current !== expectedSession) {
           return silentHandle;
         }
-
-        const acoustic = analyzeSpeechAudio(audioBuffer, 120);
-        const phonemes = buildDigraphPhonemeTimeline(cleanText);
 
         const source = ctx.createBufferSource();
         source.buffer = audioBuffer;
@@ -692,7 +832,7 @@ export function usePixyAudio({
         return silentHandle;
       }
     },
-    []
+    [prepareDecodedSpeech]
   );
 
   const speakLine = useCallback(
@@ -735,11 +875,11 @@ export function usePixyAudio({
 
       if (ctx.state !== "running") {
         blockedLineRef.current = clean;
-        void fetchTtsBuffer(clean);
+        void fetchTtsBuffer(clean, false);
         return silentHandle;
       }
 
-      const rawBuf = await fetchTtsBuffer(clean);
+      const rawBuf = await fetchTtsBuffer(clean, true);
       if (!soundEnabledRef.current || sessionCounterRef.current !== mySession) {
         return silentHandle;
       }
@@ -1222,11 +1362,34 @@ export function usePixyAudio({
     (rawText: string) => {
       if (!soundEnabledRef.current) return;
       const clean = stripUnspokenChars(rawText);
-      if (!clean || prefetchCacheRef.current.has(clean)) return;
-      void fetchTtsBuffer(clean);
+      if (!clean) return;
+      if (prefetchCacheRef.current.has(clean)) {
+        const cachedBuf = prefetchCacheRef.current.get(clean);
+        const ctx = audioCtxRef.current;
+        if (cachedBuf && ctx && !decodedCacheRef.current.has(clean)) {
+          void prepareDecodedSpeech(ctx, cachedBuf, clean).catch(() => {});
+        }
+        return;
+      }
+      void fetchTtsBuffer(clean, false);
     },
-    [fetchTtsBuffer]
+    [fetchTtsBuffer, prepareDecodedSpeech]
   );
+
+  const prefetchLines = useCallback(
+    (rawLines: string[]) => {
+      for (const line of rawLines) {
+        prefetchLine(line);
+      }
+    },
+    [prefetchLine]
+  );
+
+  const hasPreparedLine = useCallback((rawText: string): boolean => {
+    const clean = stripUnspokenChars(rawText);
+    if (!clean) return true;
+    return decodedCacheRef.current.has(clean) || prefetchCacheRef.current.has(clean);
+  }, []);
 
   const toggleSound = useCallback(() => {
     const ctx = ensureAudioContext();
@@ -1264,17 +1427,20 @@ export function usePixyAudio({
 
   useEffect(() => {
     const cache = prefetchCacheRef.current;
+    const decoded = decodedCacheRef.current;
     const inflight = inFlightMapRef.current;
     return () => {
+      cancelPrefetches();
       stopSpeech();
       cache.clear();
+      decoded.clear();
       inflight.clear();
       if (audioCtxRef.current) {
         audioCtxRef.current.close().catch(() => {});
         audioCtxRef.current = null;
       }
     };
-  }, [stopSpeech]);
+  }, [cancelPrefetches, stopSpeech]);
 
   return {
     soundEnabled,
@@ -1288,6 +1454,9 @@ export function usePixyAudio({
     playSfx,
     speakLine,
     prefetchLine,
+    prefetchLines,
+    cancelPrefetches,
+    hasPreparedLine,
     stopSpeech,
   };
 }

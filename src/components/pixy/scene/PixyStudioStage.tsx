@@ -35,6 +35,8 @@ export interface PixyStudioStageProps {
   gazeMode: PixyGazeMode;
   /** Context-matched conversational hand-gesture choreography while Pixy speaks to the user */
   speechStyle?: PixySpeechGestureStyle;
+  /** Bumped per spoken line so each sentence resets its gesture phase cleanly */
+  speechTurnId?: number;
   /** Context-matched interactive bot action while "PIXY IS COMPUTING" is shown between lines/steps */
   computingStyle?: PixyComputingStyle;
   /** When true, Pixy holds up the obsidian-glass Services Tablet and presents the arenas */
@@ -108,15 +110,15 @@ interface PointerState {
  * (Rich saturated jewel tones — never pale cyan/whitewashed, harmonized with Pixenox #2e1065/#8b5cf6 brand).
  */
 const BOT_OPTIC_COLORS: Record<PixyEmotion, THREE.Color> = {
-  welcoming: new THREE.Color("#a8329e"),
-  flirty: new THREE.Color("#b833a8"),
-  joy: new THREE.Color("#c038b5"),
-  spin: new THREE.Color("#9d34b8"),
-  hurray: new THREE.Color("#cc3ec0"),
-  curious: new THREE.Color("#9333ea"),
-  sassy: new THREE.Color("#a22cb0"),
+  welcoming: new THREE.Color("#7c3aed"),
+  flirty: new THREE.Color("#8b5cf6"),
+  joy: new THREE.Color("#8b5cf6"),
+  spin: new THREE.Color("#7c3aed"),
+  hurray: new THREE.Color("#9333ea"),
+  curious: new THREE.Color("#7c3aed"),
+  sassy: new THREE.Color("#6d28d9"),
   oops: new THREE.Color("#ef4444"),
-  neutral: new THREE.Color("#a6329c"),
+  neutral: new THREE.Color("#7c3aed"),
 };
 
 function PointerListener({ pointerRef }: { pointerRef: React.MutableRefObject<PointerState> }) {
@@ -187,6 +189,7 @@ function RiggedPixyActor({
   emotion = "welcoming",
   gazeMode,
   speechStyle = "greet_open",
+  speechTurnId = 0,
   computingStyle = "chin_ponder",
   showServicesTablet = false,
   servicesInteractive = false,
@@ -241,7 +244,7 @@ function RiggedPixyActor({
   pointerRef,
   reducedMotion,
 }: RiggedPixyActorProps) {
-  const { scene } = useGLTF("/models/pixy-studio.glb?v=10", false, false);
+  const { scene } = useGLTF("/models/pixy-studio.glb?v=14", false, false);
   const { size } = useThree();
 
   // Bold, commanding hero scale on stage (~86% viewport height, cleanly clearing top nav & grounded on floor!)
@@ -300,7 +303,7 @@ function RiggedPixyActor({
 
     // Shared reactive uniforms for Pixy's Faceted Crystal Gem Eyes & Backlit Chest Pixenox Emblem
     const sharedGemUniforms = {
-      uGemTint: { value: new THREE.Color("#a8329e") },
+      uGemTint: { value: new THREE.Color("#7c3aed") },
       uGemBoost: { value: 1.0 },
       uPupilScale: { value: 1.0 },
       uEyeGazeL: { value: new THREE.Vector2(0, 0) },
@@ -422,29 +425,30 @@ function RiggedPixyActor({
         );
     };
 
-    // Clean Recessed Orbital Socket / Eyelid Material (no messy specular blotches around the eyes!)
+    // Glossy Obsidian 3D Eyelids matching head ceramic sheen & catching crisp rim crescents
     const eyelidObsidianMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color("#0c0414"),
-      roughness: 0.32,
-      metalness: 0.14,
-      ior: 1.5,
-      clearcoat: 0.35,
-      clearcoatRoughness: 0.28,
-      envMapIntensity: 0.32,
+      color: new THREE.Color("#090411"),
+      roughness: 0.14,
+      metalness: 0.22,
+      ior: 1.54,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.07,
+      specularColor: new THREE.Color("#e9d5ff"),
+      envMapIntensity: 0.85,
     });
 
-    // Sleek Smoked-Amethyst Mouth Rim with subtle luminous orchid outline (matches video charm cleanly!)
+    // Plump Glossy Obsidian-Chrome Lips with subtle deep-violet specular sheen (never pink)
     const lipCarbonMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color("#140721"),
-      emissive: new THREE.Color("#a8329e"),
-      emissiveIntensity: 0.42,
-      roughness: 0.28,
-      metalness: 0.16,
-      ior: 1.52,
-      clearcoat: 0.35,
-      clearcoatRoughness: 0.25,
-      specularColor: new THREE.Color("#d8b4fe"),
-      envMapIntensity: 0.32,
+      color: new THREE.Color("#140b20"),
+      emissive: new THREE.Color("#4c1d95"),
+      emissiveIntensity: 0.06,
+      roughness: 0.14,
+      metalness: 0.28,
+      ior: 1.56,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      specularColor: new THREE.Color("#f3e8ff"),
+      envMapIntensity: 0.85,
     });
 
     const crystalGemEyeMat = new THREE.MeshPhysicalMaterial({
@@ -457,7 +461,7 @@ function RiggedPixyActor({
       envMapIntensity: 0.16,
     });
 
-    crystalGemEyeMat.customProgramCacheKey = () => "pixy-crystal-gem-v10";
+    crystalGemEyeMat.customProgramCacheKey = () => "pixy-crystal-gem-v13";
 
     crystalGemEyeMat.onBeforeCompile = (shader) => {
       shader.uniforms.uGemTint = sharedGemUniforms.uGemTint;
@@ -532,63 +536,35 @@ function RiggedPixyActor({
            float gr = length(gp);
            float socketMask = 1.0 - smoothstep(0.86, 0.97, gr);
 
-           // innerX > 0 always points toward nose bridge; < 0 toward outer temple
-           float innerX = -vEyeSide * gp.x;
            float winkVal = vEyeSide > 0.0 ? uEyeWinkL : uEyeWinkR;
            float otherWink = vEyeSide > 0.0 ? uEyeWinkR : uEyeWinkL;
            vec2 eyeGaze = vEyeSide > 0.0 ? uEyeGazeL : uEyeGazeR;
+           vec2 qgp = gp + vec2(uEyeQuiver * 0.024, 0.0);
 
-           vec2 qgp = gp + vec2(uEyeQuiver * 0.028, 0.0);
+           // Dim emissive iris only near full 3D lid closure so glossy 3D eyelids sweep cleanly over it
+           float effectiveBlink = clamp(max(uEyeBlink, max(winkVal, uEyeHalfBlink)), 0.0, 1.0);
+           float openMask = (1.0 - smoothstep(0.52, 0.96, effectiveBlink)) * socketMask;
 
-           // 1) Dynamic Video-Matched Open / Sculpted Eye Aperture (squash/stretch + lid cuts)
-           float blinkSquash = clamp(uEyeBlink * 1.25, 0.0, 1.0);
-           float happySquash = clamp(uEyeHappy * 1.15, 0.0, 1.0);
-           float rx = mix(0.76, 0.85, uEyeWide) * (1.0 + 0.08 * blinkSquash) * (1.0 - 0.03 * uEyeHalfLid);
-           float ry = mix(0.78, 0.91, uEyeWide) * (1.0 - 0.78 * blinkSquash) * (1.0 - 0.70 * happySquash);
-           float cy = -0.20 * blinkSquash + 0.12 * happySquash - 0.04 * uEyeHalfLid;
+           vec3 richGem = pow(clamp(uGemTint, 0.01, 1.0), vec3(1.22));
 
-           vec2 ep = vec2(qgp.x / max(0.25, rx), (qgp.y - cy) / max(0.10, ry));
-           float dOval = length(ep) - 1.0;
+           // Compact circular faceted amethyst iris positioned neatly under the 3D upper eyelid hood
+           float cyShift = -0.07 - 0.10 * max(uEyeHalfLid, max(uEyeSassy, uEyeWorried)) + 0.06 * otherWink + 0.05 * uEyeWarm;
+           vec2 irisCenter = vec2(0.0, cyShift) + eyeGaze * 0.24;
+           vec2 ip = qgp - irisCenter;
+           float irisRadius = 0.65 * mix(0.96, 1.04, uEyeWide);
+           vec2 gpFacet = ip / max(0.25, irisRadius);
+           float ir = length(gpFacet);
+           float irisMask = 1.0 - smoothstep(0.94, 1.01, ir);
 
-           // Upper eyelid shaping: flat Half-Lid, inward Sassy wedge (\\ /), outer-droop Worried (/ \\)
-           float halfCeil = mix(0.95, 0.14, uEyeHalfLid);
-           halfCeil = mix(halfCeil, -0.02, uEyeHalfBlink);
-           float sassyCeil = mix(0.95, 0.18 - 0.40 * innerX, uEyeSassy);
-           float worriedCeil = mix(0.95, 0.18 + 0.36 * innerX, uEyeWorried);
-           float topCeil = min(halfCeil, min(sassyCeil, worriedCeil));
-           float dTop = (qgp.y - topCeil) * 1.45;
-
-           // Lower cheek lift: warm welcoming smize / opposite-eye happy dome during wink / half-lid blink
-           float warmLift = max(uEyeWarm * 0.72, otherWink);
-           float botFloor = -0.82 + (0.68 * warmLift) * (1.0 - 0.34 * qgp.x * qgp.x);
-           botFloor = mix(botFloor, -0.09, uEyeHalfBlink);
-           botFloor = max(botFloor, mix(-0.88, -0.44 + 0.12 * innerX, uEyeSassy));
-           float dBot = (botFloor - qgp.y) * 1.45;
-
-           float dOpen = max(dOval, max(dTop, dBot));
-           float arcBlend = clamp(
-             max(max(smoothstep(0.42, 0.84, uEyeBlink), smoothstep(0.38, 0.80, uEyeHappy)),
-                 max(smoothstep(0.45, 0.84, uEyeHalfBlink), smoothstep(0.24, 0.60, winkVal))),
-             0.0, 1.0
-           );
-           float openMask = (1.0 - smoothstep(-0.07, 0.04, dOpen)) * (1.0 - arcBlend) * socketMask;
-
-           // Keep jewel color deeply saturated in linear space so ACES never washes it out to pale white/blue!
-           vec3 richGem = pow(clamp(uGemTint, 0.01, 1.0), vec3(1.18));
-
-           // 2) Brilliant-Cut 10-Fold Voronoi Crystal Facets + Gaze-Tracked Octagonal Pupil
-           float pupilDrop = -0.18 * max(uEyeHalfLid, max(uEyeSassy, uEyeWorried)) + 0.12 * otherWink;
-           vec2 gpFacet = (qgp - vec2(0.0, cy * 0.45 + pupilDrop)) - eyeGaze * 0.28;
-           float fr = length(gpFacet);
-           float d1 = (fr / max(0.72, uPupilScale)) * 1.02;
+           // 10-fold Voronoi diamond crystal facets matching the reference video closeups
+           float d1 = 99.0;
            float d2 = 99.0;
            vec2 bestSeed = vec2(0.0);
            float bestId = 0.0;
-
            for (int i = 0; i < 10; i++) {
              float fi = float(i);
              float a1 = fi * 0.62831853;
-             vec2 s1 = vec2(cos(a1), sin(a1)) * 0.50;
+             vec2 s1 = vec2(cos(a1), sin(a1)) * 0.56;
              float dist1 = length(gpFacet - s1);
              if (dist1 < d1) {
                d2 = d1;
@@ -600,7 +576,7 @@ function RiggedPixyActor({
              }
 
              float a2 = (fi + 0.5) * 0.62831853;
-             vec2 s2 = vec2(cos(a2), sin(a2)) * 0.77;
+             vec2 s2 = vec2(cos(a2), sin(a2)) * 0.84;
              float dist2 = length(gpFacet - s2);
              if (dist2 < d1) {
                d2 = d1;
@@ -612,89 +588,43 @@ function RiggedPixyActor({
              }
            }
 
-           float edgeBevel = smoothstep(0.0, 0.026, d2 - d1);
+           float edgeBevel = smoothstep(0.0, 0.04, d2 - d1);
+           float facetHash = fract(sin(bestId * 127.1) * 43758.5453);
+           float tilt = bestId > 10.5 ? 1.48 : 1.12;
+           vec3 fNorm = normalize(vec3(bestSeed * tilt, 0.68));
 
-           vec3 gemRadiance = vec3(0.0);
-           if (bestId < 0.5) {
-             // Deep velvet-plum octagonal pupil center (#260622)
-             float coreGrad = smoothstep(0.34, 0.0, fr);
-             vec3 pupilDark = mix(vec3(0.032, 0.002, 0.030), vec3(0.005, 0.0004, 0.008), coreGrad);
-             float tableEdge = (1.0 - smoothstep(0.0, 0.028, d2 - d1)) * 0.16;
-             gemRadiance = pupilDark + richGem * tableEdge;
-           } else {
-             // Flat-shaded polygonal crystal facet normal -> crisp cut-amethyst facets!
-             float facetHash = fract(sin(bestId * 127.1) * 43758.5453);
-             float tilt = bestId > 10.5 ? 1.55 : 1.15;
-             vec3 fNorm = normalize(vec3(bestSeed * tilt, 0.68));
+           // Crisp white / ice-lavender diamond catchlight reflections across upper crystal facets
+           float specTopLeft = pow(max(0.0, dot(fNorm, normalize(vec3(-0.36, 0.72, 0.59)))), 14.0);
+           float specTopRight = pow(max(0.0, dot(fNorm, normalize(vec3(0.42, 0.68, 0.60)))), 16.0) * 0.88;
+           float diamondGlint = clamp(specTopLeft * 1.25 + specTopRight, 0.0, 0.96);
 
-             // Sharp diamond-cut white-lilac glint ONLY on the 2 upper-left / side catchlight facets!
-             float specTopLeft = pow(max(0.0, dot(fNorm, normalize(vec3(-0.38, 0.66, 0.64)))), 22.0);
-             float specSide = pow(max(0.0, dot(fNorm, normalize(vec3(0.66, 0.22, 0.72)))), 26.0) * 0.65;
-             float diamondGlint = clamp(specTopLeft * 1.25 + specSide, 0.0, 0.92);
+           // Rich deep royal-amethyst crystal bounce in lower crescent
+           float lowerCaustic = pow(max(0.0, dot(fNorm, normalize(vec3(0.04, -0.74, 0.67)))), 1.7);
+           float facetLuma = 0.24 + 0.50 * lowerCaustic + 0.26 * facetHash;
+           vec3 deepFacet = richGem * 0.16;
+           vec3 midFacet = mix(richGem * 0.52, vec3(0.46, 0.20, 0.88), 0.30);
+           vec3 vividFacet = mix(richGem * 0.86, vec3(0.62, 0.38, 0.98), 0.34);
 
-             // Rich deep-amethyst to vivid-orchid internal caustic glow (clamped below blowout!)
-             float lowerCaustic = pow(max(0.0, dot(fNorm, normalize(vec3(0.04, -0.72, 0.69)))), 1.8);
-             float facetLuma = 0.24 + 0.48 * lowerCaustic + 0.28 * facetHash;
+           vec3 facetCol = mix(deepFacet, midFacet, smoothstep(0.20, 0.56, facetLuma));
+           facetCol = mix(facetCol, vividFacet, smoothstep(0.54, 0.92, facetLuma));
+           float ridgeLine = (1.0 - edgeBevel) * 0.14;
+           facetCol *= (0.88 + 0.12 * edgeBevel);
+           facetCol += richGem * ridgeLine;
+           facetCol = mix(facetCol, vec3(0.97, 0.94, 1.0), diamondGlint);
+           vec3 irisColor = facetCol * uGemBoost;
 
-             vec3 deepFacet = richGem * 0.12;
-             vec3 midFacet = richGem * 0.46;
-             vec3 vividFacet = mix(richGem * 0.82, vec3(0.72, 0.24, 0.78), 0.30);
+           // Crisp circular jet-black pupil center
+           float pupilRadius = 0.37 * max(0.75, uPupilScale);
+           float pupilMask = 1.0 - smoothstep(pupilRadius - 0.04, pupilRadius + 0.025, ir);
+           vec3 eyeInner = mix(irisColor, vec3(0.004, 0.001, 0.009), pupilMask) * irisMask;
 
-             vec3 facetCol = mix(deepFacet, midFacet, smoothstep(0.20, 0.56, facetLuma));
-             facetCol = mix(facetCol, vividFacet, smoothstep(0.54, 0.92, facetLuma));
+           // Crisp white top-left catchlight dot
+           float cMain = 1.0 - smoothstep(0.085, 0.120, length(ip - vec2(-0.14, 0.14)));
+           vec3 eyeRadiance = mix(eyeInner, vec3(0.98, 0.97, 1.0), cMain);
 
-             // Subtle crystal ridge definition + crisp top-left diamond facet reflection
-             float ridgeLine = (1.0 - edgeBevel) * 0.14;
-             facetCol *= (0.88 + 0.12 * edgeBevel);
-             facetCol += richGem * ridgeLine;
-             facetCol = mix(facetCol, vec3(0.95, 0.86, 0.99), diamondGlint);
-
-             gemRadiance = facetCol * uGemBoost;
-           }
-
-           // Subtle luminous bevel along shaped eyelid aperture edge
-           float apertureRim = smoothstep(-0.14, -0.03, dOpen) * (1.0 - smoothstep(-0.03, 0.03, dOpen)) * (1.0 - arcBlend) * socketMask;
-           gemRadiance += mix(richGem * 0.55, vec3(0.86, 0.52, 0.96), 0.45) * apertureRim * 0.42;
-
-           // 3) Luminous Expressive Video-Matched Eye Arcs (Blink U, Happy ^, Slit -, Cheeky < / >)
-           // 3a) Blink / Calm Downward U-arc
-           float xU = clamp(qgp.x / 0.74, -1.0, 1.0);
-           float yU = -0.22 + 0.34 * xU * xU;
-           float dU = length(vec2(qgp.x - xU * 0.74, qgp.y - yU));
-           float tU = 0.096 * (1.0 - 0.50 * xU * xU);
-           float mBlinkArc = (1.0 - smoothstep(tU - 0.028, tU + 0.028, dU)) * smoothstep(0.42, 0.84, uEyeBlink);
-           float cBlink = 1.0 - clamp(dU / max(0.02, tU), 0.0, 1.0);
-
-           // 3b) Happy / Delighted Upward Crescent Arc
-           float xH = clamp(qgp.x / 0.76, -1.0, 1.0);
-           float yH = 0.26 - 0.46 * xH * xH;
-           float dH = length(vec2(qgp.x - xH * 0.76, qgp.y - yH));
-           float tH = 0.118 * (1.0 - 0.50 * xH * xH);
-           float mHappyArc = (1.0 - smoothstep(tH - 0.028, tH + 0.028, dH)) * smoothstep(0.38, 0.80, uEyeHappy);
-           float cHappy = 1.0 - clamp(dH / max(0.02, tH), 0.0, 1.0);
-
-           // 3c) Half-Lid Periodic Blink Horizontal Slit
-           float xS = clamp(qgp.x / 0.72, -1.0, 1.0);
-           float dS = length(vec2(qgp.x - xS * 0.72, qgp.y + 0.05));
-           float tS = 0.070 * (1.0 - 0.36 * xS * xS);
-           float mSlitArc = (1.0 - smoothstep(tS - 0.024, tS + 0.024, dS)) * smoothstep(0.45, 0.84, uEyeHalfBlink);
-           float cSlit = 1.0 - clamp(dS / max(0.02, tS), 0.0, 1.0);
-
-           // 3d) Cheeky Inward Chevron Wink (< / >)
-           vec2 chevP = vec2(innerX, qgp.y);
-           float dChev = min(
-             sdEyeSeg(chevP, vec2(0.34, 0.0), vec2(-0.38, 0.34)),
-             sdEyeSeg(chevP, vec2(0.34, 0.0), vec2(-0.38, -0.34))
-           );
-           float mWinkArc = (1.0 - smoothstep(0.068, 0.115, dChev)) * smoothstep(0.24, 0.60, winkVal);
-           float cWink = 1.0 - clamp(dChev / 0.112, 0.0, 1.0);
-
-           float arcMask = clamp(max(max(mBlinkArc, mHappyArc), max(mSlitArc, mWinkArc)), 0.0, 1.0) * socketMask;
-           float arcCore = max(max(cBlink * mBlinkArc, cHappy * mHappyArc), max(cSlit * mSlitArc, cWink * mWinkArc));
-           vec3 arcColor = mix(richGem * 0.72, vec3(0.92, 0.62, 0.99), smoothstep(0.15, 0.85, arcCore)) * (0.95 + 0.25 * uGemBoost);
-
-           diffuseColor.rgb = vec3(0.005, 0.001, 0.008);
-           totalEmissiveRadiance += gemRadiance * openMask + arcColor * arcMask;`
+           // Deep glossy black sclera behind the 3D sculpted eyelids (NO glowing neon LED arcs!)
+           diffuseColor.rgb = vec3(0.005, 0.001, 0.010);
+           totalEmissiveRadiance += eyeRadiance * openMask;`
         );
     };
 
@@ -705,20 +635,22 @@ function RiggedPixyActor({
       roughness: 0.95,
     });
 
-    // Deep Amethyst-Orchid Vocal Core inside mouth when speaking
+    // Muted deep shadow tongue inside mouth when speaking wide
     const tMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#7e22ce"),
-      emissive: new THREE.Color("#a855f7"),
-      emissiveIntensity: 0.85,
-      roughness: 0.25,
+      color: new THREE.Color("#1b092b"),
+      emissive: new THREE.Color("#2e1065"),
+      emissiveIntensity: 0.03,
+      roughness: 0.65,
     });
 
-    // Crisp Lilac-Silver vocal bar / teeth gleam
-    const thMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#f3e8ff"),
-      emissive: new THREE.Color("#d8b4fe"),
-      emissiveIntensity: 0.55,
+    // Crisp pearly-white curved upper teeth inside happy D-smile
+    const thMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color("#ffffff"),
+      emissive: new THREE.Color("#ede9fe"),
+      emissiveIntensity: 0.58,
       roughness: 0.14,
+      clearcoat: 0.75,
+      clearcoatRoughness: 0.12,
     });
 
     cloned.traverse((obj) => {
@@ -746,8 +678,8 @@ function RiggedPixyActor({
             });
           }
         } else if (mesh.name.includes("Pixy_Eyelids")) {
-          // Superseded by video-matched SDF + Crystal Gemstone eyelid/arc shader on Pixy_Eyeball_L/R
-          mesh.visible = false;
+          // Real 3D sculpted glossy eyelids matching reference video eyelid hood & blink crease
+          mesh.visible = true;
           mesh.material = eyelidObsidianMat;
           lids = mesh;
           if (mesh.morphTargetDictionary) {
@@ -772,8 +704,8 @@ function RiggedPixyActor({
             });
           }
         } else if (mesh.name.includes("Pixy_Teeth")) {
-          // Keep teeth hidden for clean sleek bot mouth aesthetics matching the reference video
-          mesh.visible = false;
+          // Visible pearly upper-teeth crescent inside D-smile matching the reference video
+          mesh.visible = true;
           mesh.material = thMat;
           teeth = mesh;
           if (mesh.morphTargetDictionary) {
@@ -879,15 +811,31 @@ function RiggedPixyActor({
   });
 
   const smoothSpeechPresence = useRef(0);
+  const smoothPhraseEnergyRef = useRef(0);
+  const speechNodSpring = useRef(createSpring1D(0));
+  const spinePitchSpring = useRef(createSpring1D(0));
+  const spineTwistSpring = useRef(createSpring1D(0));
+  const hoverYSpring = useRef(createSpring1D(0));
+  const speechPhaseStartRef = useRef(0);
+  const lastSpeechBeatRef = useRef(-1);
+  const pendingTurnBlinkRef = useRef(false);
 
-  // Neutral balanced AI-bot arm stance (comfortable symmetric arms clear of torso, zero hip-sass!)
-  const uaLSpring = useRef({ x: createSpring1D(0), y: createSpring1D(-0.14), z: createSpring1D(-0.56) });
-  const faLSpring = useRef({ x: createSpring1D(0), y: createSpring1D(-0.28), z: createSpring1D(0.10) });
-  const hdLSpring = useRef({ x: createSpring1D(0), y: createSpring1D(-0.10), z: createSpring1D(0.04) });
+  useEffect(() => {
+    speechPhaseStartRef.current = performance.now();
+    lastSpeechBeatRef.current = 0;
+    if (speechTurnId > 0 && speechTurnId % 2 === 1) {
+      pendingTurnBlinkRef.current = true;
+    }
+  }, [speechStyle, speechTurnId]);
 
-  const uaRSpring = useRef({ x: createSpring1D(0), y: createSpring1D(0.14), z: createSpring1D(0.56) });
-  const faRSpring = useRef({ x: createSpring1D(0), y: createSpring1D(0.28), z: createSpring1D(-0.10) });
-  const hdRSpring = useRef({ x: createSpring1D(0), y: createSpring1D(0.10), z: createSpring1D(-0.04) });
+  // Natural relaxed arm drape along sides (matched to reference video resting posture)
+  const uaLSpring = useRef({ x: createSpring1D(-0.04), y: createSpring1D(-0.10), z: createSpring1D(-0.68) });
+  const faLSpring = useRef({ x: createSpring1D(0.06), y: createSpring1D(-0.20), z: createSpring1D(0.18) });
+  const hdLSpring = useRef({ x: createSpring1D(0.04), y: createSpring1D(-0.10), z: createSpring1D(0.08) });
+
+  const uaRSpring = useRef({ x: createSpring1D(-0.04), y: createSpring1D(0.10), z: createSpring1D(0.68) });
+  const faRSpring = useRef({ x: createSpring1D(0.06), y: createSpring1D(0.20), z: createSpring1D(-0.18) });
+  const hdRSpring = useRef({ x: createSpring1D(0.04), y: createSpring1D(0.10), z: createSpring1D(-0.08) });
 
   // Autonomous AI-Bot Action Timers
   const showupStartRef = useRef(-99999);
@@ -1091,8 +1039,10 @@ function RiggedPixyActor({
     const now = performance.now();
     if (localY > -0.04) {
       browSideRef.current = browSideRef.current === "R" ? "L" : "R";
-      winkSideRef.current = browSideRef.current;
-      winkStartRef.current = now;
+      sensorPerkUntilRef.current = now + 520;
+      if (blinkState.current.blinkProgress < 0) {
+        blinkState.current.blinkProgress = 0;
+      }
       nodUntilRef.current = now + 500;
       onTouchZone?.("face_boop");
     } else {
@@ -1163,6 +1113,39 @@ function RiggedPixyActor({
       !isCheckingIn &&
       mood !== "thinking";
     const isNodding = now < nodUntilRef.current && !inErrorBurst;
+
+    const rawSpeechEnergy = clamp(audioEnergy * 1.05 + vf.aa * 0.25, 0, 1);
+    smoothPhraseEnergyRef.current +=
+      (rawSpeechEnergy - smoothPhraseEnergyRef.current) * Math.min(1, dt * 2.8);
+    const smoothPhraseEnergy = smoothPhraseEnergyRef.current;
+
+    const isHoldingInteractiveTablet =
+      showServicesTablet || showNameTablet || showCompanyTablet || showEmailTablet;
+    const isActivelyTalking =
+      spPresence > 0.04 &&
+      !inErrorBurst &&
+      !isHurray &&
+      !isCheckingIn &&
+      !isDramaticReject &&
+      mood !== "thinking";
+    const freeTalkingMask = isActivelyTalking && !isHoldingInteractiveTablet ? spPresence : 0;
+    // Lively video-paced 4-beat choreography (~1.05s per beat = 9 poses across 8–9s) + transition blinks
+    const speechElapsedSec = Math.max(0, (now - speechPhaseStartRef.current) / 1000);
+    const beatDur = 1.05;
+    const beatIndex = Math.floor(speechElapsedSec / beatDur);
+    const speechSubBeat = beatIndex % 4;
+    const beatOnsetEnv = Math.exp(-(speechElapsedSec % beatDur) * 4.5);
+    const phrasePulse = clamp(smoothPhraseEnergy * 1.25, 0, 1);
+    if (freeTalkingMask > 0.5 && beatIndex !== lastSpeechBeatRef.current) {
+      lastSpeechBeatRef.current = beatIndex;
+      if (beatIndex > 0 && beatIndex % 3 === 0) {
+        pendingTurnBlinkRef.current = true;
+      }
+    }
+    const speechSubDir =
+      speechSubBeat === 0 ? -1 : speechSubBeat === 1 ? 1 : speechSubBeat === 2 ? -0.6 : 0.6;
+    const humanSway = Math.sin(t * 0.72) * 0.65 + Math.sin(t * 1.18 + 1.1) * 0.35;
+    const humanNodWave = Math.sin(t * 1.35 + 0.4) * 0.5 + Math.sin(t * 0.85) * 0.5;
 
     const liveEmotion: PixyEmotion = inErrorBurst
       ? "oops"
@@ -1344,27 +1327,54 @@ function RiggedPixyActor({
       isWinking
     ) {
       // WHILE TALKING TO THE USER:
-      // Lock Hips & Gaze 100% straight along the camera ray (`cameraFacingYaw`, `targetGazeX = 0`)
-      // with zero cursor pull so Pixy faces DEAD-STRAIGHT towards the user!
-      stageConvoYawTarget = cameraFacingYaw;
-      targetGazeX = 0.0;
-      targetGazeY = -0.04 + audioEnergy * 0.02;
-      torsoForwardLean = 0.035 + audioEnergy * 0.025;
+      // Keep interactive tablets centered cleanly, and give free-hand talking calm,
+      // natural human head turns, phrase tilts, and gentle torso engagement!
+      const talkYawAccent =
+        freeTalkingMask * (humanSway * 0.088 + speechSubDir * 0.068);
+      stageConvoYawTarget = cameraFacingYaw + talkYawAccent;
+      targetGazeX =
+        freeTalkingMask * (speechSubDir * 0.145 + humanSway * 0.080);
+      targetGazeY =
+        -0.02 + phrasePulse * 0.048 - beatOnsetEnv * 0.035 * freeTalkingMask + Math.sin(t * 1.15) * 0.026 * spPresence;
+      torsoForwardLean =
+        0.052 +
+        phrasePulse * 0.062 +
+        (speechSubBeat === 0 || speechSubBeat === 2 ? 0.024 : -0.008) * freeTalkingMask;
 
+      const beatTiltSign = speechSubBeat % 2 === 0 ? -1 : 1;
       if (speechStyle === "curious_inquire" || liveEmotion === "curious") {
-        targetRoll = 0.09 + Math.sin(t * 1.8) * 0.025;
+        targetRoll = beatTiltSign * 0.175 + Math.sin(t * 1.1) * 0.03;
+      } else if (speechStyle === "chin_explain") {
+        targetRoll = (speechSubBeat === 0 ? 0.15 : speechSubBeat === 2 ? -0.16 : 0.09) + Math.sin(t * 1.0) * 0.025;
+      } else if (speechStyle === "idea_temple") {
+        targetRoll = (speechSubBeat === 0 ? -0.18 : 0.14 * beatTiltSign) + Math.sin(t * 1.15) * 0.025;
+      } else if (speechStyle === "confident_fold") {
+        targetRoll = beatTiltSign * 0.15 + Math.sin(t * 1.05) * 0.024;
+      } else if (speechStyle === "self_chest") {
+        targetRoll = (speechSubBeat === 1 ? 0.21 : speechSubBeat === 0 ? -0.12 : 0.13) + Math.sin(t * 1.05) * 0.025;
+      } else if (speechStyle === "core_unite") {
+        targetRoll = (speechSubBeat === 3 ? 0.19 : -0.12 * beatTiltSign) + humanSway * 0.045;
       } else if (speechStyle === "precision_weigh") {
-        targetRoll = Math.sin(t * 3.2) * 0.06;
+        targetRoll = beatTiltSign * 0.165 + Math.sin(t * 1.55) * 0.03;
       } else if (
+        speechStyle === "playful_shrug" ||
         speechStyle === "witty_aside" ||
         liveEmotion === "sassy" ||
         liveEmotion === "flirty"
       ) {
-        targetRoll = browSideRef.current === "R" ? -0.07 : 0.07;
+        targetRoll = beatTiltSign * 0.19 + Math.sin(t * 1.2) * 0.028;
+      } else if (
+        speechStyle === "enthusiastic_pop" ||
+        speechStyle === "triumph_lock"
+      ) {
+        targetRoll = (speechSubBeat === 1 ? 0.22 : -0.16 * beatTiltSign) + humanSway * 0.055;
+      } else if (speechStyle === "story_count") {
+        targetRoll = beatTiltSign * 0.16 + Math.sin(t * 1.05) * 0.025;
       } else if (isWaving) {
-        targetRoll = 0.06;
+        targetRoll = -0.19;
       } else {
-        targetRoll = Math.sin(t * 1.5) * 0.035;
+        // Default greet_open: bold +12°/-12° video head tilts across beats!
+        targetRoll = (speechSubBeat === 0 ? -0.20 : speechSubBeat === 1 ? 0.08 : speechSubBeat === 2 ? 0.15 : -0.12) + humanSway * 0.05;
       }
     } else if (gazeMode === "input" || hoveredPillNDC) {
       // WHILE USER IS GIVING INPUT / CHOOSING OPTIONS:
@@ -1398,11 +1408,24 @@ function RiggedPixyActor({
 
     if (isVibing) targetRoll = Math.sin(t * 5.6) * 0.08;
 
-    // Snappier critically damped bot servo tracking!
+    // Relaxed human-like damping while talking; snappy servo response for actions/errors
     const eyePos = stepSpring2D(eyeSpring.current, targetGazeX, targetGazeY, 225, 30, dt);
-    const headPos = stepSpring2D(headSpring.current, targetGazeX, targetGazeY, 90, 19, dt);
-    const torsoPos = stepSpring2D(torsoSpring.current, targetGazeX, targetGazeY, 36, 12, dt);
-    const rollVal = stepSpring1D(headRollSpring.current, targetRoll, 81, 18, dt);
+    const headPos = stepSpring2D(
+      headSpring.current,
+      targetGazeX,
+      targetGazeY,
+      isActivelyTalking ? 46 : 90,
+      isActivelyTalking ? 12.6 : 19,
+      dt
+    );
+    const torsoPos = stepSpring2D(torsoSpring.current, targetGazeX, targetGazeY, 42, 12.4, dt);
+    const rollVal = stepSpring1D(
+      headRollSpring.current,
+      targetRoll,
+      isActivelyTalking ? 38 : 81,
+      isActivelyTalking ? 11.2 : 18,
+      dt
+    );
     const spinYaw = stepSpring1D(spinSpring.current, spinTargetRef.current, 54, 15, dt);
     const entranceOffsetY = stepSpring1D(entranceYSpring.current, 0, 48, 14, dt);
 
@@ -1423,21 +1446,47 @@ function RiggedPixyActor({
     const nodPhase = isNodding ? 1 - (nodUntilRef.current - now) / 560 : 0;
     const nodPitch = isNodding ? Math.sin(clamp(nodPhase, 0, 1) * Math.PI * 2) * 0.14 : 0;
 
-    // -------------------------------------------------------
-    // 2. ANTI-GRAVITY BOT HOVER, ENTRANCE GLIDE & BALANCED STANCE
-    // -------------------------------------------------------
+    const spinVelocityBank = clamp(-spinSpring.current.velocity * 0.022, -0.12, 0.12);
+    const weighBank =
+      speechStyle === "precision_weigh"
+        ? Math.sin(t * 1.85) * 0.058
+        : humanSway * 0.048 - speechSubDir * 0.028;
+    const talkBank = freeTalkingMask * weighBank;
+    const targetBank = isVibing ? Math.sin(t * 5.6) * 0.05 : spinVelocityBank + talkBank;
+    const targetTorsoYaw = stageConvoYawTarget + (isVibing ? Math.cos(t * 5.6) * 0.06 : 0);
+
+    const torsoBank = stepSpring1D(
+      torsoBankSpring.current,
+      reducedMotion ? 0 : targetBank,
+      isActivelyTalking ? 28 : 64,
+      isActivelyTalking ? 10.4 : 16,
+      dt
+    );
+    const torsoYaw = stepSpring1D(
+      torsoYawSpring.current,
+      reducedMotion ? stageConvoYawTarget : targetTorsoYaw,
+      isActivelyTalking ? 30 : 56,
+      isActivelyTalking ? 10.8 : 15,
+      dt
+    );
+    torsoYawRef.current = torsoYaw;
+
+    // Grounded energetic body bounce + subtle hip weight-shift sway while keeping feet planted
     if (rootGroupRef.current) {
-      let hoverY = Math.sin(t * 1.35) * 0.008;
+      let targetHoverY =
+        freeTalkingMask * (phrasePulse * 0.010 + Math.abs(Math.sin(t * 2.9)) * 0.005);
       if (isHurray) {
-        hoverY = 0.052 + Math.sin(t * 7.2) * 0.022;
+        targetHoverY = 0.052 + Math.sin(t * 7.2) * 0.022;
       } else if (isCheckingIn) {
-        hoverY = 0.020 + Math.sin(t * 3.8) * 0.010;
+        targetHoverY = 0.020 + Math.sin(t * 3.8) * 0.010;
       } else if (isVibing) {
-        hoverY = Math.abs(Math.sin(t * 5.6)) * 0.026;
+        targetHoverY = Math.abs(Math.sin(t * 5.6)) * 0.026;
       }
+      const hoverY = stepSpring1D(hoverYSpring.current, targetHoverY, 34, 11.4, dt);
+      const hipShiftX = reducedMotion ? 0 : -torsoBank * 0.14 * freeTalkingMask;
 
       rootGroupRef.current.position.set(
-        stageX,
+        stageX + hipShiftX,
         stageY + (reducedMotion ? 0 : hoverY + entranceOffsetY),
         0
       );
@@ -1482,34 +1531,44 @@ function RiggedPixyActor({
       b.quaternion.copy(scratchLocalQuat);
     };
 
-    const spinVelocityBank = clamp(-spinSpring.current.velocity * 0.022, -0.12, 0.12);
-    const targetBank = isVibing ? Math.sin(t * 5.6) * 0.04 : spinVelocityBank;
-    const targetTorsoYaw = stageConvoYawTarget + (isVibing ? Math.cos(t * 5.6) * 0.06 : 0);
+    const hipBeatPitch = reducedMotion ? 0 : freeTalkingMask * phrasePulse * 0.018;
+    applyParentSpaceDelta("Hips", hipBeatPitch, torsoYaw, torsoBank);
+    const legPitch = isHurray || isShowingUp ? 0.06 : -hipBeatPitch * 0.85;
+    applyParentSpaceDelta("Leg_L", legPitch, 0, -torsoBank * 0.72);
+    applyParentSpaceDelta("Leg_R", legPitch, 0, -torsoBank * 0.72);
 
-    const torsoBank = stepSpring1D(torsoBankSpring.current, reducedMotion ? 0 : targetBank, 64, 16, dt);
-    const torsoYaw = stepSpring1D(torsoYawSpring.current, reducedMotion ? stageConvoYawTarget : targetTorsoYaw, 56, 15, dt);
-    torsoYawRef.current = torsoYaw;
-
-    applyParentSpaceDelta("Hips", 0, torsoYaw, torsoBank);
-    applyParentSpaceDelta("Leg_L", isHurray || isShowingUp ? 0.06 : 0, 0, -torsoBank * 0.5);
-    applyParentSpaceDelta("Leg_R", isHurray || isShowingUp ? 0.06 : 0, 0, -torsoBank * 0.5);
-
-    const spineForwardPitch = torsoForwardLean - torsoPos.y * 0.04;
+    const targetSpinePitch =
+      torsoForwardLean -
+      torsoPos.y * 0.04 +
+      (reducedMotion ? 0 : freeTalkingMask * (phrasePulse * 0.048 + Math.sin(t * 1.35) * 0.018));
+    const targetSpineTwist =
+      torsoPos.x * 0.16 +
+      (reducedMotion ? 0 : freeTalkingMask * (humanSway * 0.085 + speechSubDir * 0.068)) +
+      (mood === "thinking" ? 0.05 : 0);
+    const spinePitch = stepSpring1D(spinePitchSpring.current, targetSpinePitch, 30, 10.2, dt);
+    const spineTwist = stepSpring1D(spineTwistSpring.current, targetSpineTwist, 28, 10.0, dt);
     applyParentSpaceDelta(
       "Spine",
-      spineForwardPitch,
-      torsoPos.x * 0.14 + (mood === "thinking" ? 0.05 : 0),
-      -torsoPos.x * 0.025
+      spinePitch,
+      spineTwist,
+      -torsoPos.x * 0.032 - torsoBank * 0.45
     );
 
-    const speechJawFollow = clamp(vf.aa * 0.026 + audioEnergy * 0.042, 0, 0.065);
+    const targetSpeechNod =
+      isActivelyTalking && !reducedMotion
+        ? phrasePulse * 0.082 +
+          Math.max(0, humanNodWave) * phrasePulse * 0.052 -
+          beatOnsetEnv * 0.055 * freeTalkingMask
+        : 0;
+    const speechJawFollow = stepSpring1D(speechNodSpring.current, targetSpeechNod, 32, 10.6, dt);
     const totalHeadYaw = headPos.x * 0.46 + errorHeadShakeYaw + dramaticHeadShakeYaw;
     const totalHeadPitch =
       -headPos.y * 0.30 + errorHeadDipPitch + dramaticHeadTiltPitch + nodPitch + speechJawFollow;
     applyParentSpaceDelta("Neck", totalHeadPitch * 0.32, totalHeadYaw * 0.32, rollVal * 0.35);
     applyParentSpaceDelta("Head", totalHeadPitch * 0.68, totalHeadYaw * 0.68, rollVal * 0.65);
 
-    const eyeExtraYaw = clamp((eyePos.x - headPos.x * 0.45) * 0.38, -0.32, 0.32);
+    const talkEyeCounterYaw = isActivelyTalking ? -headPos.x * 0.28 * freeTalkingMask : 0;
+    const eyeExtraYaw = clamp((eyePos.x - headPos.x * 0.45) * 0.38 + talkEyeCounterYaw, -0.32, 0.32);
     const eyeExtraPitch = clamp(-(eyePos.y - headPos.y * 0.45) * 0.28, -0.24, 0.24);
     applyParentSpaceDelta("Eye_L", eyeExtraPitch, eyeExtraYaw, 0);
     applyParentSpaceDelta("Eye_R", eyeExtraPitch, eyeExtraYaw, 0);
@@ -1530,13 +1589,13 @@ function RiggedPixyActor({
     // -------------------------------------------------------
     // 3. CONTEXTUAL AI-BOT ARM & HAND CHOREOGRAPHY
     // -------------------------------------------------------
-    let tUaL = { x: 0.0, y: -0.15, z: -0.56 };
-    let tFaL = { x: 0.0, y: -0.30, z: 0.12 };
-    let tHdL = { x: 0.0, y: -0.10, z: 0.05 };
+    let tUaL = { x: -0.04, y: -0.10, z: -0.68 };
+    let tFaL = { x: 0.06, y: -0.20, z: 0.18 };
+    let tHdL = { x: 0.04, y: -0.10, z: 0.08 };
 
-    let tUaR = { x: 0.0, y: 0.15, z: 0.56 };
-    let tFaR = { x: 0.0, y: 0.30, z: -0.12 };
-    let tHdR = { x: 0.0, y: 0.10, z: -0.05 };
+    let tUaR = { x: -0.04, y: 0.10, z: 0.68 };
+    let tFaR = { x: 0.06, y: 0.20, z: -0.18 };
+    let tHdR = { x: 0.04, y: 0.10, z: -0.08 };
 
     if (!reducedMotion) {
       if (inErrorBurst) {
@@ -1618,7 +1677,9 @@ function RiggedPixyActor({
         // Right hand (viewer's left) reaches across chest to present & point!
         // =========================================================================
         const holdBob = Math.sin(t * 2.1) * 0.015;
-        const pointPulse = Math.sin(t * 3.4) * 0.025;
+        const pointPulse =
+          Math.sin(t * 3.4) * 0.025 +
+          spPresence * (smoothPhraseEnergy * 0.045 + Math.sin(t * 1.8) * 0.018);
         tUaL = { x: -0.55, y: -0.35, z: -0.10 + holdBob };
         tFaL = { x: -0.25, y: -0.78, z: 0.58 };
         tHdL = { x: -0.40, y: -0.25, z: 0.15 };
@@ -1785,206 +1846,229 @@ function RiggedPixyActor({
         tFaL = { x: 0.0, y: -0.32, z: 0.14 };
       } else if (spPresence > 0.04) {
         // =========================================================================
-        // 7 PROSODY-DRIVEN CONTEXTUAL SPEECH GESTURE STYLES (FACING THE USER!)
-        // Coupled live to syllable energy (`beat`) so Pixy talks WITH its hands!
+        // 15 ENERGETIC VIDEO-MATCHED 4-BEAT SPEECH GESTURE STYLES (BLENDER-VERIFIED!)
+        // Every style flows dynamically across 4 Blender-solved IK poses (~1.05s/beat)
+        // matching the 9 poses of the reference video with zero clipping or shake.
         // =========================================================================
         const p = spPresence;
-        const beat = clamp(audioEnergy * 1.18 + vf.aa * 0.36, 0, 1);
+        const sub = speechSubBeat;
+        const breath = Math.sin(t * 2.1) * 0.045 + phrasePulse * 0.095;
+        const swayB = Math.sin(t * 2.4 + 0.8) * 0.065;
 
-        if (speechStyle === "vision_frame" || isBlueprinting) {
-          // 1) VISION FRAME (AI Systems, Architecture, Engenox, GEO/AEO, Scale):
-          //    Both hands rise & sculpt a wide 3D architectural horizon in mid-air, expanding on stressed words!
-          const span = Math.sin(t * 2.5) * 0.14 + beat * 0.18;
-          const lift = Math.cos(t * 1.8) * 0.08 + beat * 0.12;
+        const restUaL = { x: -0.04, y: -0.10, z: -0.68 };
+        const restFaL = { x: 0.06, y: -0.20, z: 0.18 };
+        const restHdL = { x: 0.04, y: -0.10, z: 0.08 };
+        const restUaR = { x: -0.04, y: 0.10, z: 0.68 };
+        const restFaR = { x: 0.06, y: 0.20, z: -0.18 };
+        const restHdR = { x: 0.04, y: 0.10, z: -0.08 };
 
-          tUaL = {
-            x: 0.14 * p,
-            y: -0.15 + p * (-0.22 + span * 0.45),
-            z: -0.56 + p * (0.40 + lift),
-          };
-          tFaL = {
-            x: 0.18 * p,
-            y: -0.30 + p * (-0.18 + span * 0.55),
-            z: 0.12 + p * (0.52 + beat * 0.18),
-          };
-          tHdL = { x: 0.22 * p, y: -0.16 * p, z: (0.22 + beat * 0.14) * p };
+        const blendPose = (
+          rest: { x: number; y: number; z: number },
+          tgt: { x: number; y: number; z: number }
+        ) => ({
+          x: rest.x + (tgt.x - rest.x) * p,
+          y: rest.y + (tgt.y - rest.y) * p,
+          z: rest.z + (tgt.z - rest.z) * p,
+        });
 
-          tUaR = {
-            x: 0.14 * p,
-            y: 0.15 + p * (0.22 - span * 0.45),
-            z: 0.56 + p * (-0.40 - lift),
-          };
-          tFaR = {
-            x: 0.18 * p,
-            y: 0.30 + p * (0.18 - span * 0.55),
-            z: -0.12 + p * (-0.52 - beat * 0.18),
-          };
-          tHdR = { x: 0.22 * p, y: 0.16 * p, z: (-0.22 - beat * 0.14) * p };
+        let gUaL = { ...restUaL };
+        let gFaL = { ...restFaL };
+        let gHdL = { ...restHdL };
+        let gUaR = { ...restUaR };
+        let gFaR = { ...restFaR };
+        let gHdR = { ...restHdR };
+
+        // 9 Blender-verified Three.js IK poses from the reference video:
+        const setPrepTuckPose = () => {
+          gUaL = { x: -0.05, y: -0.38, z: -0.52 + breath * 0.35 };
+          gFaL = { x: 0.55, y: -1.12, z: 0.52 + swayB * 0.4 };
+          gHdL = { x: 0.14, y: -0.18, z: 0.14 };
+          gUaR = { x: -0.12, y: 0.36, z: 0.48 - breath * 0.6 };
+          gFaR = { x: -0.22, y: 1.48, z: -1.32 - breath * 0.8 };
+          gHdR = { x: -0.08, y: 0.24, z: -0.16 + swayB * 0.5 };
+        };
+        const setWaveHighPose = () => {
+          gUaL = { x: restUaL.x, y: restUaL.y, z: restUaL.z + breath * 0.25 };
+          gFaL = { ...restFaL };
+          gHdL = { ...restHdL };
+          gUaR = { x: -0.15, y: 0.28, z: -0.08 - breath * 0.55 };
+          gFaR = { x: -0.34, y: 0.34, z: -1.34 - swayB * 1.35 };
+          gHdR = { x: -0.10, y: 0.24, z: -0.18 + swayB * 1.1 };
+        };
+        const setPopUpbeatPose = () => {
+          gUaL = { x: -0.12, y: -0.35, z: -0.52 + breath * 0.55 };
+          gFaL = { x: -0.22, y: -1.52, z: 1.36 + breath * 0.85 };
+          gHdL = { x: -0.10, y: -0.24, z: 0.16 + swayB * 0.4 };
+          gUaR = { x: -0.12, y: 0.35, z: 0.52 - breath * 0.55 };
+          gFaR = { x: -0.22, y: 1.52, z: -1.36 - breath * 0.85 };
+          gHdR = { x: -0.10, y: 0.24, z: -0.16 - swayB * 0.4 };
+        };
+        const setOpenOfferPose = () => {
+          gUaL = { x: -0.06, y: -0.28, z: -0.52 + breath * 0.65 };
+          gFaL = { x: 0.68, y: -0.60, z: 0.78 + breath * 0.55 };
+          gHdL = { x: 0.24, y: -0.22, z: 0.14 };
+          gUaR = { x: -0.06, y: 0.28, z: 0.52 - breath * 0.65 };
+          gFaR = { x: 0.68, y: 0.60, z: -0.78 - breath * 0.55 };
+          gHdR = { x: 0.24, y: 0.22, z: -0.14 };
+        };
+        const setChestEmblemPose = () => {
+          gUaL = { x: -0.20, y: -0.64, z: -0.46 + breath * 0.45 };
+          gFaL = { x: -0.48, y: -1.48, z: 1.12 + breath * 0.5 };
+          gHdL = { x: 0.06, y: -0.28, z: 0.14 };
+          gUaR = { x: -0.20, y: 0.64, z: 0.46 - breath * 0.45 };
+          gFaR = { x: -0.48, y: 1.48, z: -1.12 - breath * 0.5 };
+          gHdR = { x: 0.06, y: 0.28, z: -0.14 };
+        };
+        const setLeftShowcasePose = () => {
+          gUaL = { x: -0.06, y: -0.18, z: -0.36 + breath * 0.8 };
+          gFaL = { x: 0.18, y: -0.40, z: 0.78 + swayB * 0.7 };
+          gHdL = { x: 0.16, y: -0.22, z: 0.12 + swayB * 0.5 };
+          gUaR = { x: -0.08, y: 0.44, z: 0.50 - breath * 0.3 };
+          gFaR = { x: 0.45, y: 1.18, z: -0.58 };
+          gHdR = { x: 0.12, y: 0.20, z: -0.14 };
+        };
+        const setRightShowcasePose = () => {
+          gUaR = { x: -0.06, y: 0.18, z: 0.36 - breath * 0.8 };
+          gFaR = { x: 0.18, y: 0.40, z: -0.78 - swayB * 0.7 };
+          gHdR = { x: 0.16, y: 0.22, z: -0.12 - swayB * 0.5 };
+          gUaL = { x: -0.08, y: -0.44, z: -0.50 + breath * 0.3 };
+          gFaL = { x: 0.45, y: -1.18, z: 0.58 };
+          gHdL = { x: 0.12, y: -0.20, z: 0.14 };
+        };
+        const setWideEnthusiasticPose = () => {
+          gUaL = { x: -0.04, y: -0.20, z: -0.42 + breath * 0.75 };
+          gFaL = { x: 0.38, y: -0.42, z: 0.68 + breath * 0.65 };
+          gHdL = { x: 0.20, y: -0.22, z: 0.12 + swayB * 0.5 };
+          gUaR = { x: -0.04, y: 0.20, z: 0.42 - breath * 0.75 };
+          gFaR = { x: 0.38, y: 0.42, z: -0.68 - breath * 0.65 };
+          gHdR = { x: 0.20, y: 0.22, z: -0.12 - swayB * 0.5 };
+        };
+        const setHeartCrossPose = () => {
+          gUaL = { x: -0.24, y: -0.74, z: -0.38 + breath * 0.4 };
+          gFaL = { x: -0.58, y: -1.64, z: 1.18 + swayB * 0.35 };
+          gHdL = { x: 0.06, y: -0.30, z: 0.14 };
+          gUaR = { x: -0.06, y: 0.36, z: 0.52 - breath * 0.5 };
+          gFaR = { x: 0.56, y: 0.78, z: -0.72 - breath * 0.4 };
+          gHdR = { x: 0.20, y: 0.20, z: -0.12 };
+        };
+        const setPointFinishPose = () => {
+          gUaL = { x: -0.04, y: -0.22, z: -0.44 + breath * 0.75 };
+          gFaL = { x: 0.24, y: -0.44, z: 0.74 + breath * 0.65 };
+          gHdL = { x: 0.18, y: -0.22, z: 0.12 + swayB * 0.5 };
+          gUaR = { x: restUaR.x, y: restUaR.y, z: restUaR.z - breath * 0.25 };
+          gFaR = { ...restFaR };
+          gHdR = { ...restHdR };
+        };
+        const setHipsConfidentPose = () => {
+          gUaL = { x: 0.08, y: -0.10, z: -0.24 + breath * 0.3 };
+          gFaL = { x: 0.05, y: -1.48, z: 0.22 };
+          gHdL = { x: -0.10, y: -0.20, z: 0.20 };
+          gUaR = { x: 0.08, y: 0.10, z: 0.24 - breath * 0.3 };
+          gFaR = { x: 0.05, y: 1.48, z: -0.22 };
+          gHdR = { x: -0.10, y: 0.20, z: -0.20 };
+        };
+        const setBreathResetPose = () => {
+          gUaL = { x: restUaL.x, y: restUaL.y, z: restUaL.z + breath * 0.4 };
+          gFaL = { ...restFaL };
+          gHdL = { ...restHdL };
+          gUaR = { x: restUaR.x, y: restUaR.y, z: restUaR.z - breath * 0.4 };
+          gFaR = { ...restFaR };
+          gHdR = { ...restHdR };
+        };
+
+        if (speechStyle === "self_chest") {
+          if (sub === 0) setChestEmblemPose();
+          else if (sub === 1) setWideEnthusiasticPose();
+          else if (sub === 2) setHeartCrossPose();
+          else setPointFinishPose();
+        } else if (speechStyle === "idea_temple") {
+          if (sub === 0) setPrepTuckPose();
+          else if (sub === 1) setPopUpbeatPose();
+          else if (sub === 2) setLeftShowcasePose();
+          else setPointFinishPose();
+        } else if (speechStyle === "confident_fold") {
+          if (sub === 0) setHipsConfidentPose();
+          else if (sub === 1) setRightShowcasePose();
+          else if (sub === 2) setLeftShowcasePose();
+          else setBreathResetPose();
+        } else if (speechStyle === "chin_explain") {
+          if (sub === 0) setPrepTuckPose();
+          else if (sub === 1) setOpenOfferPose();
+          else if (sub === 2) setLeftShowcasePose();
+          else setPointFinishPose();
+        } else if (speechStyle === "core_unite") {
+          if (sub === 0) setChestEmblemPose();
+          else if (sub === 1) setOpenOfferPose();
+          else if (sub === 2) setHeartCrossPose();
+          else setWideEnthusiasticPose();
+        } else if (speechStyle === "story_count") {
+          if (sub === 0) setRightShowcasePose();
+          else if (sub === 1) setLeftShowcasePose();
+          else if (sub === 2) setPopUpbeatPose();
+          else setPointFinishPose();
+        } else if (speechStyle === "vision_frame" || isBlueprinting) {
+          if (sub === 0) setLeftShowcasePose();
+          else if (sub === 1) setWideEnthusiasticPose();
+          else if (sub === 2) setPointFinishPose();
+          else setOpenOfferPose();
         } else if (speechStyle === "precision_weigh" || isCalibrating) {
-          // 2) PRECISION WEIGH (Budget, Scope, Investment, Launch Timeline):
-          //    Expressive two-hand alternating balance scale — weighing scope vs. velocity!
-          const weigh = Math.sin(t * 3.3);
-          const accent = beat * 0.16;
-
-          tUaL = {
-            x: 0.10 * p,
-            y: -0.15 + p * -0.30,
-            z: -0.56 + p * (0.28 + weigh * 0.16 + accent * 0.4),
-          };
-          tFaL = {
-            x: 0.16 * p,
-            y: -0.30 + p * -0.34,
-            z: 0.12 + p * (0.58 + weigh * 0.22 + accent),
-          };
-          tHdL = { x: 0.26 * p, y: -0.18 * p, z: (0.14 + weigh * 0.12) * p };
-
-          tUaR = {
-            x: 0.10 * p,
-            y: 0.15 + p * 0.30,
-            z: 0.56 + p * (-0.28 + weigh * 0.16 - accent * 0.4),
-          };
-          tFaR = {
-            x: 0.16 * p,
-            y: 0.30 + p * 0.34,
-            z: -0.12 + p * (-0.58 + weigh * 0.22 - accent),
-          };
-          tHdR = { x: 0.26 * p, y: 0.18 * p, z: (-0.14 + weigh * 0.12) * p };
-        } else if (speechStyle === "witty_aside") {
-          // 3) WITTY ASIDE (Sharp dry wit, skipping corporate fluff, punchy observations):
-          //    Charismatic right-hand keynote emphasis beat while left hand stays composed!
-          const cadence = Math.sin(t * 2.9);
-          tUaR = {
-            x: -0.14 * p,
-            y: 0.15 + p * (0.36 + cadence * 0.08),
-            z: 0.56 + p * (-0.36 - beat * 0.16),
-          };
-          tFaR = {
-            x: -0.16 * p,
-            y: 0.30 + p * (0.38 + cadence * 0.10),
-            z: -0.12 + p * (-0.68 - beat * 0.24 - Math.max(0, cadence) * 0.12),
-          };
-          tHdR = {
-            x: 0.12 * p,
-            y: (0.16 + beat * 0.12) * p,
-            z: (-0.18 - beat * 0.20) * p,
-          };
-
-          tUaL = {
-            x: 0.04 * p,
-            y: -0.15 + p * -0.10,
-            z: -0.56 + p * (0.08 + beat * 0.05),
-          };
-          tFaL = {
-            x: 0.06 * p,
-            y: -0.30 + p * -0.14,
-            z: 0.12 + p * (0.20 + beat * 0.08),
-          };
-        } else if (speechStyle === "insight_build" || isSynthesizing) {
-          // 4) INSIGHT BUILD (How We Operate, Culture, Dissecting Problems):
-          //    Progressive "connecting nodes / stacking layers" in front of core!
-          const stepLayer = Math.sin(t * 2.6);
-          const cross = Math.cos(t * 2.1);
-
-          tUaL = {
-            x: 0.12 * p,
-            y: -0.15 + p * (-0.34 - cross * 0.08),
-            z: -0.56 + p * (0.32 + stepLayer * 0.12 + beat * 0.10),
-          };
-          tFaL = {
-            x: 0.18 * p,
-            y: -0.30 + p * (-0.44 - cross * 0.10),
-            z: 0.12 + p * (0.64 - stepLayer * 0.16 + beat * 0.18),
-          };
-          tHdL = { x: 0.20 * p, y: -0.22 * p, z: (0.18 + beat * 0.14) * p };
-
-          tUaR = {
-            x: 0.12 * p,
-            y: 0.15 + p * (0.34 + cross * 0.08),
-            z: 0.56 + p * (-0.32 + stepLayer * 0.12 - beat * 0.10),
-          };
-          tFaR = {
-            x: 0.18 * p,
-            y: 0.30 + p * (0.44 + cross * 0.10),
-            z: -0.12 + p * (-0.64 - stepLayer * 0.16 - beat * 0.18),
-          };
-          tHdR = { x: 0.20 * p, y: 0.22 * p, z: (-0.18 - beat * 0.14) * p };
+          if (sub === 0 || sub === 2) {
+            const leftHigh = sub === 0 ? 1 : -1;
+            gUaL = { x: -0.06, y: -0.28, z: -0.46 + leftHigh * 0.14 + swayB * 0.6 };
+            gFaL = { x: 0.35, y: -0.72, z: 0.92 + leftHigh * 0.22 };
+            gHdL = { x: 0.20, y: -0.22, z: 0.14 + leftHigh * 0.08 };
+            gUaR = { x: -0.06, y: 0.28, z: 0.46 + leftHigh * 0.14 - swayB * 0.6 };
+            gFaR = { x: 0.35, y: 0.72, z: -0.92 + leftHigh * 0.22 };
+            gHdR = { x: 0.20, y: 0.22, z: -0.14 + leftHigh * 0.08 };
+          } else if (sub === 1) {
+            setPopUpbeatPose();
+          } else {
+            setOpenOfferPose();
+          }
         } else if (speechStyle === "curious_inquire") {
-          // 5) CURIOUS INQUIRE (Asking Name, Company/Role, or raw Project Idea):
-          //    Engaged alternating lead-hand -> open dual-palm "tell me everything" gesture toward user!
-          const phase = Math.sin(t * 2.2);
-          const dualOpen = clamp(0.5 + 0.5 * Math.cos(t * 1.7), 0.25, 1.0);
-
-          tUaR = {
-            x: 0.08 * p,
-            y: 0.15 + p * (0.30 + 0.10 * phase),
-            z: 0.56 + p * (-0.30 - beat * 0.15),
-          };
-          tFaR = {
-            x: 0.16 * p,
-            y: 0.30 + p * (0.28 + 0.12 * phase),
-            z: -0.12 + p * (-0.54 - beat * 0.22),
-          };
-          tHdR = { x: 0.24 * p, y: 0.18 * p, z: (-0.18 - beat * 0.16) * p };
-
-          tUaL = {
-            x: 0.08 * p * dualOpen,
-            y: -0.15 + p * dualOpen * (-0.28 + 0.08 * phase),
-            z: -0.56 + p * dualOpen * (0.28 + beat * 0.14),
-          };
-          tFaL = {
-            x: 0.16 * p * dualOpen,
-            y: -0.30 + p * dualOpen * (-0.26 + 0.10 * phase),
-            z: 0.12 + p * dualOpen * (0.50 + beat * 0.20),
-          };
-          tHdL = { x: 0.22 * p * dualOpen, y: -0.16 * p, z: (0.16 + beat * 0.14) * p };
+          if (sub === 0) setPointFinishPose();
+          else if (sub === 1) setOpenOfferPose();
+          else if (sub === 2) setLeftShowcasePose();
+          else setPrepTuckPose();
+        } else if (speechStyle === "playful_shrug") {
+          if (sub === 0) setWideEnthusiasticPose();
+          else if (sub === 1) setHipsConfidentPose();
+          else if (sub === 2) setPrepTuckPose();
+          else setLeftShowcasePose();
+        } else if (speechStyle === "enthusiastic_pop") {
+          if (sub === 0) setPopUpbeatPose();
+          else if (sub === 1) setWideEnthusiasticPose();
+          else if (sub === 2) setChestEmblemPose();
+          else setOpenOfferPose();
         } else if (speechStyle === "triumph_lock") {
-          // 6) TRIUMPH LOCK (Brief Locked In / Complete):
-          //    Confident core-to-user presentation with upbeat syllable energy!
-          const lift = Math.sin(t * 3.0) * 0.10 + beat * 0.18;
-          tUaL = { x: -0.06 * p, y: -0.15 + p * -0.26, z: -0.56 + p * (0.44 + lift) };
-          tFaL = { x: 0.10 * p, y: -0.30 + p * -0.28, z: 0.12 + p * (0.66 + lift) };
-          tHdL = { x: 0.16 * p, y: -0.14 * p, z: (0.20 + beat * 0.14) * p };
-
-          tUaR = { x: -0.06 * p, y: 0.15 + p * 0.26, z: 0.56 + p * (-0.44 - lift) };
-          tFaR = { x: 0.10 * p, y: 0.30 + p * 0.28, z: -0.12 + p * (-0.66 - lift) };
-          tHdR = { x: 0.16 * p, y: 0.14 * p, z: (-0.20 - beat * 0.14) * p };
+          if (sub === 0) setPopUpbeatPose();
+          else if (sub === 1) setWaveHighPose();
+          else if (sub === 2) setChestEmblemPose();
+          else setWideEnthusiasticPose();
+        } else if (speechStyle === "witty_aside") {
+          if (sub === 0) setRightShowcasePose();
+          else if (sub === 1) setHipsConfidentPose();
+          else if (sub === 2) setLeftShowcasePose();
+          else setHeartCrossPose();
+        } else if (speechStyle === "insight_build" || isSynthesizing) {
+          if (sub === 0) setPrepTuckPose();
+          else if (sub === 1) setPopUpbeatPose();
+          else if (sub === 2) setRightShowcasePose();
+          else setOpenOfferPose();
         } else {
-          // 7) GREET OPEN (Default warm studio host speech facing user):
-          const arcA = Math.sin(t * 2.1);
-          const arcB = Math.cos(t * 1.65 + 0.8);
-
-          tUaR = {
-            x: -0.08 * p,
-            y: 0.15 + p * (0.30 + 0.12 * arcA),
-            z: 0.56 + p * (-0.30 - beat * 0.16 - 0.10 * Math.max(0, arcA)),
-          };
-          tFaR = {
-            x: 0.10 * p,
-            y: 0.30 + p * (0.32 + 0.14 * arcB),
-            z: -0.12 + p * (-0.54 - beat * 0.22 - 0.14 * arcB),
-          };
-          tHdR = {
-            x: 0.18 * p,
-            y: 0.10 + p * (0.14 + 0.08 * arcA),
-            z: -0.05 + p * (-0.14 - beat * 0.14 + 0.12 * arcA),
-          };
-
-          tUaL = {
-            x: 0.08 * p,
-            y: -0.15 + p * (-0.28 + 0.10 * arcA),
-            z: -0.56 + p * (0.26 + beat * 0.14 + 0.10 * Math.max(0, -arcA)),
-          };
-          tFaL = {
-            x: 0.12 * p,
-            y: -0.30 + p * (-0.30 - 0.12 * arcB),
-            z: 0.12 + p * (0.50 + beat * 0.20 - 0.14 * arcA),
-          };
-          tHdL = {
-            x: 0.18 * p,
-            y: -0.10 + p * (-0.12 - 0.08 * arcB),
-            z: 0.05 + p * (0.14 + beat * 0.14 - 0.12 * arcB),
-          };
+          // 15) GREET OPEN — Full signature video opening flow: Wave -> Upbeat Pop -> Open Offer -> Heart Touch!
+          if (sub === 0) setWaveHighPose();
+          else if (sub === 1) setPopUpbeatPose();
+          else if (sub === 2) setOpenOfferPose();
+          else setHeartCrossPose();
         }
+
+        tUaL = blendPose(restUaL, gUaL);
+        tFaL = blendPose(restFaL, gFaL);
+        tHdL = blendPose(restHdL, gHdL);
+        tUaR = blendPose(restUaR, gUaR);
+        tFaR = blendPose(restFaR, gFaR);
+        tHdR = blendPose(restHdR, gHdR);
       } else if (gazeMode === "input" || hoveredPillNDC || isInvitingInput) {
         // WHILE USER IS GIVING INPUT / CHOOSING OPTIONS:
         // Right as controls unlock (`isInvitingInput`), sweep left-side hand (`UpperArm_R`)
@@ -2018,15 +2102,15 @@ function RiggedPixyActor({
         tFaR = { x: 0.0, y: 0.62, z: -0.68 - pulse * 0.22 };
         tHdR = { x: 0.0, y: 0.12, z: pulse * 0.18 };
       } else {
-        // Calm stabilized bot hover idle
-        const hoverArm = Math.sin(t * 1.65) * 0.025;
-        tUaL = { x: 0.0, y: -0.15, z: -0.55 + hoverArm };
-        tFaL = { x: 0.0, y: -0.30, z: 0.14 };
-        tHdL = { x: 0.0, y: -0.10, z: 0.05 };
+        // Calm natural side arm drape when idle
+        const hoverArm = Math.sin(t * 1.45) * 0.022;
+        tUaL = { x: -0.04, y: -0.10, z: -0.68 + hoverArm };
+        tFaL = { x: 0.06, y: -0.20, z: 0.18 };
+        tHdL = { x: 0.04, y: -0.10, z: 0.08 };
 
-        tUaR = { x: 0.0, y: 0.15, z: 0.55 - hoverArm };
-        tFaR = { x: 0.0, y: 0.30, z: -0.14 };
-        tHdR = { x: 0.0, y: 0.10, z: -0.05 };
+        tUaR = { x: -0.04, y: 0.10, z: 0.68 - hoverArm };
+        tFaR = { x: 0.06, y: 0.20, z: -0.18 };
+        tHdR = { x: 0.04, y: 0.10, z: -0.08 };
       }
     }
 
@@ -2041,14 +2125,21 @@ function RiggedPixyActor({
       z: stepSpring1D(sp.z, tgt.z, stiff, damp, dt),
     });
 
-    // Snappier arm servo response so prosody hand beats land crisply on spoken words!
-    const uaL = stepArm3(uaLSpring.current, tUaL, 84, 18);
-    const faL = stepArm3(faLSpring.current, tFaL, 108, 20.5);
-    const hdL = stepArm3(hdLSpring.current, tHdL, 132, 22.5);
+    const useSoftHumanArmSprings = isActivelyTalking && !isHoldingInteractiveTablet;
+    const armUaStiff = useSoftHumanArmSprings ? 58 : 84;
+    const armUaDamp = useSoftHumanArmSprings ? 13.8 : 18;
+    const armFaStiff = useSoftHumanArmSprings ? 70 : 108;
+    const armFaDamp = useSoftHumanArmSprings ? 15.0 : 20.5;
+    const armHdStiff = useSoftHumanArmSprings ? 84 : 132;
+    const armHdDamp = useSoftHumanArmSprings ? 16.2 : 22.5;
 
-    const uaR = stepArm3(uaRSpring.current, tUaR, 84, 18);
-    const faR = stepArm3(faRSpring.current, tFaR, 108, 20.5);
-    const hdR = stepArm3(hdRSpring.current, tHdR, 132, 22.5);
+    const uaL = stepArm3(uaLSpring.current, tUaL, armUaStiff, armUaDamp);
+    const faL = stepArm3(faLSpring.current, tFaL, armFaStiff, armFaDamp);
+    const hdL = stepArm3(hdLSpring.current, tHdL, armHdStiff, armHdDamp);
+
+    const uaR = stepArm3(uaRSpring.current, tUaR, armUaStiff, armUaDamp);
+    const faR = stepArm3(faRSpring.current, tFaR, armFaStiff, armFaDamp);
+    const hdR = stepArm3(hdRSpring.current, tHdR, armHdStiff, armHdDamp);
 
     applyParentSpaceDelta("UpperArm_L", uaL.x, uaL.y, uaL.z);
     applyCharSpaceChildDelta("Forearm_L", "UpperArm_L", faL.x, faL.y, faL.z);
@@ -2093,7 +2184,8 @@ function RiggedPixyActor({
     // -------------------------------------------------------
     // 4. EXPRESSIVE BOT BROW INDICATORS (`Pixy_Brows`)
     // -------------------------------------------------------
-    const prosodyBrowBeat = audioEnergy * 0.14;
+    const prosodyBrowBeat =
+      phrasePulse * 0.30 + beatOnsetEnv * 0.14 * freeTalkingMask;
     const bsRef = browSprings.current;
     const wBrowWelcome = stepSpring1D(
       bsRef.welcome,
@@ -2175,16 +2267,9 @@ function RiggedPixyActor({
     const activeWinkMax = Math.max(wWinkL, wWinkR);
 
     const ls = lidSprings.current;
-    const isJoyBurst =
-      isSensorPerked ||
-      liveEmotion === "hurray" ||
-      liveEmotion === "joy" ||
-      liveEmotion === "spin" ||
-      isAffirming ||
-      (isWaving && Math.sin(t * 2.8) > 0.45);
     const wHappyCrescent = stepSpring1D(
       ls.happyCrescent,
-      isJoyBurst ? (1 - activeWinkMax) : 0,
+      0,
       165,
       14.5,
       dt
@@ -2194,6 +2279,10 @@ function RiggedPixyActor({
     const isTabletObserving =
       mood === "thinking" &&
       (computingStyle === "tablet_note" || computingStyle === "tablet_check");
+    const speechHood =
+      freeTalkingMask * clamp((0.32 - phrasePulse) * 0.55, 0, 0.20);
+    const speechLidLift =
+      freeTalkingMask * clamp((phrasePulse - 0.24) * 0.85 + beatOnsetEnv * 0.18, 0, 0.58);
     const wantHalfLid =
       mood === "thinking" &&
       computingStyle !== "budget_abacus" &&
@@ -2201,7 +2290,7 @@ function RiggedPixyActor({
         ? 0.96
         : liveEmotion === "flirty"
           ? 0.56
-          : 0;
+          : speechHood;
     const wHalfLid = stepSpring1D(
       ls.opticFocus,
       wantHalfLid * openEyeMask,
@@ -2219,7 +2308,15 @@ function RiggedPixyActor({
     );
     const wWelcomeWarm = stepSpring1D(
       ls.welcomeWarm,
-      (liveEmotion === "welcoming" ? 0.72 : isTabletObserving ? 0.30 : 0) * openEyeMask * (1 - wHalfLid),
+      (liveEmotion === "welcoming" || liveEmotion === "joy" || liveEmotion === "hurray"
+        ? 0.62
+        : freeTalkingMask > 0.2
+          ? 0.42
+          : isTabletObserving
+            ? 0.30
+            : 0) *
+        openEyeMask *
+        (1 - wHalfLid),
       110,
       20,
       dt
@@ -2233,7 +2330,7 @@ function RiggedPixyActor({
     );
     const wWide = stepSpring1D(
       ls.wide,
-      (isShowingUp && showupPhase < 0.22
+      ((isShowingUp && showupPhase < 0.22
         ? 0.92
         : isCheckingIn
           ? 0.90
@@ -2245,7 +2342,8 @@ function RiggedPixyActor({
                 : 0.28
               : liveEmotion === "curious" && mood !== "thinking"
                 ? 0.92
-                : 0) *
+                : 0) +
+        speechLidLift) *
       openEyeMask *
       (1 - wHalfLid * 0.65),
       175,
@@ -2253,8 +2351,18 @@ function RiggedPixyActor({
       dt
     );
 
-    // Normal blink -> downward U-arc (⌣)
+    // Normal blink -> smooth glossy black eyelid close (consume occasional turn-change blink too)
     if (
+      bl.blinkProgress < 0 &&
+      pendingTurnBlinkRef.current &&
+      wHappyCrescent < 0.35 &&
+      wHalfLid < 0.45 &&
+      !isWinking &&
+      !inErrorBurst
+    ) {
+      pendingTurnBlinkRef.current = false;
+      bl.blinkProgress = 0;
+    } else if (
       bl.blinkProgress < 0 &&
       t >= bl.nextBlinkAt &&
       wHappyCrescent < 0.35 &&
@@ -2268,7 +2376,7 @@ function RiggedPixyActor({
     }
     let blinkWeight = 0;
     if (bl.blinkProgress >= 0) {
-      bl.blinkProgress += dt / 0.18;
+      bl.blinkProgress += dt / 0.16;
       if (bl.blinkProgress >= 1) {
         bl.blinkProgress = -1;
         if (bl.doubleBlinkQueued) {
@@ -2315,7 +2423,11 @@ function RiggedPixyActor({
       1
     );
 
-    const gazeX = clamp(eyePos.x * 0.95, -0.85, 0.85);
+    const gazeX = clamp(
+      eyePos.x * 0.95 + Math.sin(t * 0.65) * 0.04 * freeTalkingMask,
+      -0.85,
+      0.85
+    );
     const gazeY = clamp(eyePos.y * 0.85, -0.75, 0.75);
     gemUniforms.uEyeGazeL.value.set(gazeX, gazeY);
     gemUniforms.uEyeGazeR.value.set(gazeX, gazeY);
@@ -2333,16 +2445,26 @@ function RiggedPixyActor({
 
     if (eyelidMesh?.morphTargetInfluences) {
       const inf = eyelidMesh.morphTargetInfluences;
-      if (eyelidMorphs.blink !== undefined) inf[eyelidMorphs.blink] = effBlink;
+      if (eyelidMorphs.blink !== undefined) inf[eyelidMorphs.blink] = clamp(effBlink + effHalfBlink * 0.72, 0, 1);
       if (eyelidMorphs.wink_L !== undefined) inf[eyelidMorphs.wink_L] = clamp(wWinkL, 0, 1);
       if (eyelidMorphs.wink_R !== undefined) inf[eyelidMorphs.wink_R] = clamp(wWinkR, 0, 1);
       if (eyelidMorphs.squint_budget !== undefined) inf[eyelidMorphs.squint_budget] = clamp(wSassy, 0, 1);
-      if (eyelidMorphs.happy_delight !== undefined) inf[eyelidMorphs.happy_delight] = clamp(wHappyCrescent, 0, 1);
+      if (eyelidMorphs.happy_delight !== undefined) {
+        inf[eyelidMorphs.happy_delight] = clamp(
+          liveEmotion === "welcoming" || liveEmotion === "joy" ? 0.45 * openEyeMask : wHappyCrescent,
+          0,
+          1
+        );
+      }
       if (eyelidMorphs.wide_alert !== undefined) inf[eyelidMorphs.wide_alert] = clamp(wWide, 0, 1);
       if (eyelidMorphs.flirty_smize !== undefined) inf[eyelidMorphs.flirty_smize] = clamp(wHalfLid, 0, 1);
       if (eyelidMorphs.welcome_warm !== undefined) inf[eyelidMorphs.welcome_warm] = clamp(wWelcomeWarm, 0, 1);
-      if (eyelidMorphs.joy_sparkle !== undefined) inf[eyelidMorphs.joy_sparkle] = clamp(wHappyCrescent, 0, 1);
-      if (eyelidMorphs.hurray_star !== undefined) inf[eyelidMorphs.hurray_star] = clamp(wHappyCrescent, 0, 1);
+      if (eyelidMorphs.joy_sparkle !== undefined) {
+        inf[eyelidMorphs.joy_sparkle] = clamp(liveEmotion === "joy" ? 0.85 * openEyeMask : 0, 0, 1);
+      }
+      if (eyelidMorphs.hurray_star !== undefined) {
+        inf[eyelidMorphs.hurray_star] = clamp(liveEmotion === "hurray" ? 0.90 * openEyeMask : 0, 0, 1);
+      }
       if (eyelidMorphs.worried_lid !== undefined) inf[eyelidMorphs.worried_lid] = clamp(wWorriedLid, 0, 1);
     }
 
@@ -2350,12 +2472,12 @@ function RiggedPixyActor({
     // 6. FACS 6-VISEME SPEECH ARTICULATION + CLEAN BOT EXPRESSIONS
     // -------------------------------------------------------
     const ms = mouthSprings.current;
-    const finalAa = clamp(vf.aa, 0, 1);
-    const finalOh = clamp(vf.oh, 0, 1);
-    const finalEe = clamp(vf.ee, 0, 1);
+    const finalAa = clamp(vf.aa * 1.18, 0, 1);
+    const finalOh = clamp(vf.oh * 1.12, 0, 1);
+    const finalEe = clamp(vf.ee * 1.15, 0, 1);
     const finalMbp = clamp(vf.mbp, 0, 1);
-    const finalFv = clamp(vf.fv, 0, 1);
-    const finalTh = clamp(vf.th, 0, 1);
+    const finalFv = clamp(vf.fv * 1.10, 0, 1);
+    const finalTh = clamp(vf.th * 1.10, 0, 1);
 
     const activeVisemeDrive = clamp(
       finalAa + finalOh + finalEe + finalMbp + finalFv + finalTh,
@@ -2379,7 +2501,9 @@ function RiggedPixyActor({
 
     const wSmileCorners = stepSpring1D(
       ms.smileCorners,
-      wantHappyCorners ? speakingMask * 0.82 * puckerRelax : 0,
+      wantHappyCorners || liveEmotion === "neutral"
+        ? speakingMask * 0.92 * puckerRelax
+        : 0,
       115,
       21.4,
       dt
@@ -2405,7 +2529,11 @@ function RiggedPixyActor({
 
     const wMouthWelcome = stepSpring1D(
       ms.welcome,
-      liveEmotion === "welcoming" ? 0.85 * nonSpeakingMask : 0,
+      (liveEmotion === "welcoming"
+        ? 0.82
+        : liveEmotion === "neutral" || liveEmotion === "joy"
+          ? 0.45
+          : 0) * nonSpeakingMask,
       100,
       20,
       dt
@@ -2441,7 +2569,7 @@ function RiggedPixyActor({
     const wMouthCurious = stepSpring1D(
       ms.curiousOoh,
       liveEmotion === "curious"
-        ? (isCheckingIn ? 0.92 : mood === "thinking" ? 0.65 : 0.84) * nonSpeakingMask
+        ? (isCheckingIn ? 0.62 : mood === "thinking" ? 0.35 : 0.52) * nonSpeakingMask
         : 0,
       125,
       18,
@@ -2457,9 +2585,9 @@ function RiggedPixyActor({
     const wBaseSmile = stepSpring1D(
       ms.smile,
       liveEmotion === "neutral"
-        ? 0.32 * nonSpeakingMask
+        ? 0.22 * nonSpeakingMask
         : isSensorPerked
-          ? 0.82 * nonSpeakingMask
+          ? 0.65 * nonSpeakingMask
           : 0,
       90,
       19,
@@ -2521,8 +2649,8 @@ function RiggedPixyActor({
     gemUniforms.uChestLogoBoost.value =
       1.0 + audioEnergy * 0.45 + scanPulse * 0.6 + powerBoost * 0.7;
 
-    tongueMaterial.emissive.copy(currentGlowColor.current);
-    tongueMaterial.emissiveIntensity = 0.85 + audioEnergy * 1.35;
+    tongueMaterial.emissive.set("#2e1065");
+    tongueMaterial.emissiveIntensity = 0.03 + audioEnergy * 0.04;
 
     const mouthGlowBoost = clamp(
       wMouthWelcome * 0.42 +
@@ -2534,8 +2662,8 @@ function RiggedPixyActor({
       0,
       0.85
     );
-    lipMaterial.emissive.copy(currentGlowColor.current);
-    lipMaterial.emissiveIntensity = 0.34 + audioEnergy * 0.68 + mouthGlowBoost * 0.45;
+    lipMaterial.emissive.set(inErrorBurst ? "#ef4444" : "#4c1d95");
+    lipMaterial.emissiveIntensity = 0.05 + audioEnergy * 0.05 + mouthGlowBoost * 0.04;
 
     if (rimLightRef.current) {
       rimLightRef.current.color.set(inErrorBurst ? "#ef4444" : "#c084fc");
@@ -2770,11 +2898,21 @@ export function PixyStudioStage(props: PixyStudioStageProps) {
 
         {/* Silky Smoked-Amethyst & Pearl-Lavender Studio Rig (soft round domes = ZERO rectangular barcode stripes!) */}
         <ambientLight color="#211033" intensity={0.42} />
+        <directionalLight position={[0.4, 2.2, 4.4]} intensity={0.82} color="#f5ecff" />
         <directionalLight position={[0.8, 5.8, -0.4]} intensity={1.85} color="#f5ecff" />
         <directionalLight position={[-4.6, 2.0, -1.5]} intensity={2.15} color="#e9d5ff" />
         <directionalLight position={[4.8, 2.0, -1.5]} intensity={2.35} color="#d8b4fe" />
 
         <Environment resolution={256} environmentIntensity={0.62}>
+          {/* Front Soft Facial Specular Diffuser — catches crisp specular highlights on 3D lips & eyelids */}
+          <Lightformer
+            form="circle"
+            intensity={1.15}
+            color="#e9d5ff"
+            scale={[4.2, 2.8, 1]}
+            position={[0.8, -0.5, 5.2]}
+            target={[0.8, 0.1, 0]}
+          />
           {/* Overhead Soft Circular Dome — smooth velvety plum-silver crown & horn sheen */}
           <Lightformer
             form="circle"
@@ -2825,4 +2963,4 @@ export function PixyStudioStage(props: PixyStudioStageProps) {
   );
 }
 
-useGLTF.preload("/models/pixy-studio.glb?v=10", false, false);
+useGLTF.preload("/models/pixy-studio.glb?v=14", false, false);

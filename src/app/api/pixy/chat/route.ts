@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generatePixyMessage } from "@/lib/pixy/groq";
 import {
+  getExploreServicesWalkthrough,
   getWildcardRejectionLines,
   GROQ_FAILURE_FALLBACKS,
   STEP_CONFIG,
@@ -84,7 +85,9 @@ export async function POST(request: NextRequest) {
   const fallbackMessage =
     step === "services" && wildcardRejected
       ? getWildcardRejectionLines(formData)
-      : GROQ_FAILURE_FALLBACKS[step] ?? config.fallback(formData, userInput);
+      : step === "services" && userInput === "Explore services"
+        ? getExploreServicesWalkthrough(formData)
+        : GROQ_FAILURE_FALLBACKS[step] ?? config.fallback(formData, userInput);
 
   const result = await generatePixyMessage({
     step,

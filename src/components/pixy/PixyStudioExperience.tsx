@@ -91,13 +91,43 @@ const ARCHITECTURE_CUE_RE =
 const CALIBRATE_CUE_RE =
   /\b(budget|investment|scope|calibrate|timeline|cadence|launch|ballpark|velocity|window|horsepower)\b/i;
 const INSIGHT_CUE_RE =
-  /\b(problem statement|bottleneck|dissecting|ownership|senior builders|bureaucracy|deterministic|compound|unool)\b/i;
+  /\b(problem statement|dissecting|ownership|senior builders|deterministic|compound|unool|under the hood)\b/i;
 const INQUIRE_CUE_RE =
   /\b(what should i call|who am i|which company|what's your role|what role|what are we building|what's the core|where should we|which door|what ambitious)\b/i;
 const HURRAY_CUE_RE =
   /\b(locked in|encrypted|routed|boom|celebrat|safely locked|we're in)\b/i;
 const WITTY_CUE_RE =
-  /\b(hello there|stranger|good looking|charmer|heartthrob|flirt|blush|favorite|attention|bold|attractive|dangerously|first date|between us|catnip|missed connections|officially a thing|chemistry|trouble|shy|vip|smooth move|slow burn|tempted|taxes|zero fluff|real talk)\b/i;
+  /\b(hello there|stranger|good looking|charmer|heartthrob|flirt|blush|favorite|attention|attractive|dangerously|first date|catnip|missed connections|chemistry|trouble|shy|vip|smooth move|slow burn|tempted|taxes)\b/i;
+const SELF_CHEST_CUE_RE =
+  /\b(i'm pixy|i am pixy|pixenox|we build|we engineer|we create|trust me|our studio|our team|my job|personally|between us)\b/i;
+const IDEA_TEMPLE_CUE_RE =
+  /\b(sharpest|ai mind|smart|autonomous|copilot|agent|intelligence|strategy|architect|guardrail|genius|brain|hallucinat)\b/i;
+const FOLD_CONFIDENT_CUE_RE =
+  /\b(boring form|bold move|bloated|zero fluff|no fluff|no corporate|bureaucracy|skip|real talk|not into|off-menu|side quest|serious)\b/i;
+const CHIN_EXPLAIN_CUE_RE =
+  /\b(bottleneck|messy|problem|broken|pain point|why|curious|dissect|hidden|crawl blocker|stuck|challenge|wondering)\b/i;
+const CORE_UNITE_CUE_RE =
+  /\b(together|connect|unify|sync|command center|one live|combine|integrate|official|team|align)\b/i;
+const COUNT_POINT_CUE_RE =
+  /\b(first|second|third|three sharp|three arenas|step|example|number one|for instance)\b/i;
+
+const NEXT_DISTINCT_STYLE: Record<PixySpeechGestureStyle, PixySpeechGestureStyle> = {
+  self_chest: "idea_temple",
+  idea_temple: "story_count",
+  confident_fold: "witty_aside",
+  chin_explain: "insight_build",
+  core_unite: "vision_frame",
+  story_count: "vision_frame",
+  vision_frame: "core_unite",
+  precision_weigh: "story_count",
+  curious_inquire: "playful_shrug",
+  playful_shrug: "confident_fold",
+  enthusiastic_pop: "self_chest",
+  triumph_lock: "enthusiastic_pop",
+  witty_aside: "chin_explain",
+  insight_build: "idea_temple",
+  greet_open: "self_chest",
+};
 
 function resolveSentencePerformance(
   step: StepId,
@@ -106,7 +136,8 @@ function resolveSentencePerformance(
   sentenceText: string,
   turnTone: string,
   isCheckinTurn: boolean,
-  isWildcardTurn = false
+  isWildcardTurn = false,
+  prevStyle: PixySpeechGestureStyle | null = null
 ): {
   emotion: PixyEmotion;
   speechStyle: PixySpeechGestureStyle;
@@ -120,117 +151,225 @@ function resolveSentencePerformance(
     };
   }
 
+  const avoidRepeat = (perf: {
+    emotion: PixyEmotion;
+    speechStyle: PixySpeechGestureStyle;
+    gesture: PixyAutonomousGesture | null;
+  }) => {
+    if (prevStyle && perf.speechStyle === prevStyle) {
+      return {
+        ...perf,
+        speechStyle: NEXT_DISTINCT_STYLE[perf.speechStyle],
+      };
+    }
+    return perf;
+  };
+
   const isFirst = sentenceIndex === 0;
   const isLast = sentenceIndex === totalSentences - 1;
 
   if (isWildcardTurn && step === "services") {
     if (isFirst) {
-      return {
+      return avoidRepeat({
         emotion: "sassy",
-        speechStyle: "witty_aside",
+        speechStyle: "confident_fold",
         gesture: "dramatic_reject",
-      };
+      });
     }
-    return {
+    return avoidRepeat({
       emotion: "flirty",
       speechStyle: "curious_inquire",
       gesture: isLast ? "wink" : null,
-    };
+    });
   }
 
-  // 1) INTRO: Beat 1 greets & introduces Pixy with a warm wave; Beat 2 lands a crunchy, flirty wink + hook!
+  // 1) INTRO: Beat 1 (sharpest AI mind) -> Temple Idea + Wave; Beat 2 (skipped boring forms) -> Confident Fold + Wink!
   if (step === "intro") {
     if (isFirst) {
-      return {
+      return avoidRepeat({
         emotion: "welcoming",
-        speechStyle: "greet_open",
+        speechStyle: "idea_temple",
         gesture: "wave",
-      };
+      });
     }
-    return {
+    return avoidRepeat({
       emotion: "flirty",
-      speechStyle: "witty_aside",
+      speechStyle: "confident_fold",
       gesture: "wink",
-    };
+    });
   }
 
-  // 2) COMPLETE & CAREERS_REDIRECT: Uplink Triumph -> Flirty Send-Off!
+  // 2) COMPLETE & CAREERS_REDIRECT: Enthusiastic Pop -> Self Chest -> Triumph Lock!
   if (step === "complete" || step === "careers_redirect") {
     if (sentenceIndex === 0) {
-      return {
+      return avoidRepeat({
         emotion: "hurray",
-        speechStyle: "triumph_lock",
+        speechStyle: "enthusiastic_pop",
         gesture: "uplink_boost",
-      };
-    }
-    return {
-      emotion: "flirty",
-      speechStyle: "greet_open",
-      gesture: sentenceIndex === 1 ? "wink" : null,
-    };
-  }
-
-  // 3) EXPLORE & CULTURE: Flirty Opener -> Vision Framing & Insight Building!
-  if (step === "explore" || step === "culture") {
-    if (sentenceIndex === 0) {
-      return {
-        emotion: "flirty",
-        speechStyle: "witty_aside",
-        gesture: "wink",
-      };
+      });
     }
     if (sentenceIndex === 1) {
-      return {
+      return avoidRepeat({
+        emotion: "flirty",
+        speechStyle: "self_chest",
+        gesture: "wink",
+      });
+    }
+    return avoidRepeat({
+      emotion: "joy",
+      speechStyle: "triumph_lock",
+      gesture: null,
+    });
+  }
+
+  // 3) EXPLORE & CULTURE: Self Chest -> Vision Frame -> Idea Temple -> Core Unite / Curious Inquire!
+  if (step === "explore" || step === "culture") {
+    if (sentenceIndex === 0) {
+      return avoidRepeat({
+        emotion: "flirty",
+        speechStyle: "self_chest",
+        gesture: "wink",
+      });
+    }
+    if (sentenceIndex === 1) {
+      return avoidRepeat({
         emotion: "joy",
         speechStyle: "vision_frame",
         gesture: null,
-      };
+      });
     }
-    return {
+    if (sentenceIndex === 2) {
+      return avoidRepeat({
+        emotion: "curious",
+        speechStyle: "idea_temple",
+        gesture: null,
+      });
+    }
+    return avoidRepeat({
       emotion: isLast && step === "culture" ? "flirty" : "welcoming",
-      speechStyle: isLast && step === "culture" ? "curious_inquire" : "insight_build",
+      speechStyle: isLast && step === "culture" ? "curious_inquire" : "core_unite",
       gesture: null,
-    };
+    });
   }
 
-  // 4) Sentence-specific semantic & flirty hand-gesture choreography while speaking directly to user!
-  if (HURRAY_CUE_RE.test(sentenceText)) {
-    return {
-      emotion: "hurray",
-      speechStyle: "triumph_lock",
-      gesture: isFirst ? "uplink_boost" : null,
-    };
+  // 3b) EXPLORE SERVICES WALKTHROUGH (5 unmistakably distinct gestures):
+  //     Confident Fold -> Single-Arm Count -> Wide Vision Frame -> Core Unite -> Curiously Point/Inquire
+  if (step === "services" && totalSentences >= 4) {
+    if (isFirst) {
+      return avoidRepeat({
+        emotion: "flirty",
+        speechStyle: "confident_fold",
+        gesture: "wink",
+      });
+    }
+    if (isLast) {
+      return avoidRepeat({
+        emotion: "flirty",
+        speechStyle: "curious_inquire",
+        gesture: null,
+      });
+    }
+    if (sentenceIndex === 1) {
+      return avoidRepeat({
+        emotion: "joy",
+        speechStyle: "story_count",
+        gesture: null,
+      });
+    }
+    if (sentenceIndex === 2) {
+      return avoidRepeat({
+        emotion: "curious",
+        speechStyle: "vision_frame",
+        gesture: null,
+      });
+    }
+    return avoidRepeat({
+      emotion: "welcoming",
+      speechStyle: "core_unite",
+      gesture: null,
+    });
   }
-  if (WITTY_CUE_RE.test(sentenceText)) {
-    return {
-      emotion: step === "budget" ? "sassy" : "flirty",
-      speechStyle: isLast ? "curious_inquire" : "witty_aside",
+
+  // 4) Semantic cue priority matching the exact context of what Pixy is saying
+  if (HURRAY_CUE_RE.test(sentenceText)) {
+    return avoidRepeat({
+      emotion: "hurray",
+      speechStyle: isFirst ? "enthusiastic_pop" : "triumph_lock",
+      gesture: isFirst ? "uplink_boost" : null,
+    });
+  }
+  if (FOLD_CONFIDENT_CUE_RE.test(sentenceText)) {
+    return avoidRepeat({
+      emotion: "sassy",
+      speechStyle: "confident_fold",
       gesture: isFirst ? "wink" : null,
-    };
+    });
+  }
+  if (CHIN_EXPLAIN_CUE_RE.test(sentenceText)) {
+    return avoidRepeat({
+      emotion: "curious",
+      speechStyle: "chin_explain",
+      gesture: null,
+    });
+  }
+  if (CORE_UNITE_CUE_RE.test(sentenceText)) {
+    return avoidRepeat({
+      emotion: "joy",
+      speechStyle: "core_unite",
+      gesture: null,
+    });
+  }
+  if (IDEA_TEMPLE_CUE_RE.test(sentenceText)) {
+    return avoidRepeat({
+      emotion: "curious",
+      speechStyle: "idea_temple",
+      gesture: null,
+    });
+  }
+  if (COUNT_POINT_CUE_RE.test(sentenceText)) {
+    return avoidRepeat({
+      emotion: "joy",
+      speechStyle: "story_count",
+      gesture: null,
+    });
+  }
+  if (SELF_CHEST_CUE_RE.test(sentenceText)) {
+    return avoidRepeat({
+      emotion: turnTone === "flirty" ? "flirty" : "welcoming",
+      speechStyle: "self_chest",
+      gesture: null,
+    });
   }
   if (CALIBRATE_CUE_RE.test(sentenceText) || step === "budget" || step === "launch") {
-    return {
+    return avoidRepeat({
       emotion: step === "budget" ? "sassy" : "flirty",
       speechStyle: "precision_weigh",
       gesture: isFirst && step === "budget" ? "wink" : null,
-    };
+    });
   }
   if (ARCHITECTURE_CUE_RE.test(sentenceText)) {
-    return {
+    return avoidRepeat({
       emotion: turnTone === "flirty" ? "flirty" : "joy",
       speechStyle: "vision_frame",
       gesture: null,
-    };
+    });
   }
   if (INSIGHT_CUE_RE.test(sentenceText)) {
-    return {
+    return avoidRepeat({
       emotion: "curious",
       speechStyle: "insight_build",
       gesture: null,
-    };
+    });
+  }
+  if (WITTY_CUE_RE.test(sentenceText)) {
+    return avoidRepeat({
+      emotion: turnTone === "sassy" ? "sassy" : "flirty",
+      speechStyle: isLast ? "curious_inquire" : "playful_shrug",
+      gesture: isFirst ? "wink" : null,
+    });
   }
   if (INQUIRE_CUE_RE.test(sentenceText) || isLast) {
-    return {
+    return avoidRepeat({
       emotion:
         step === "name" || step === "email" || turnTone === "flirty" || turnTone === "witty"
           ? "flirty"
@@ -239,24 +378,46 @@ function resolveSentencePerformance(
             : "welcoming",
       speechStyle: "curious_inquire",
       gesture: null,
-    };
+    });
   }
 
-  // 5) Step & Groq tone fallbacks so every spoken line has expressive, flirty hand motion!
+  // 5) Step & Groq tone fallbacks rotating cleanly across distinct silhouettes!
+  const fallbackRotation: PixySpeechGestureStyle[] = [
+    "greet_open",
+    "enthusiastic_pop",
+    "self_chest",
+    "vision_frame",
+    "witty_aside",
+    "core_unite",
+    "story_count",
+  ];
+  const fallbackEmotions: PixyEmotion[] = ["welcoming", "joy", "welcoming", "curious"];
   if (turnTone === "flirty" || turnTone === "sassy" || turnTone === "witty") {
-    return {
+    return avoidRepeat({
       emotion: turnTone === "sassy" ? "sassy" : "flirty",
-      speechStyle: "witty_aside",
+      speechStyle: sentenceIndex % 2 === 0 ? "witty_aside" : "playful_shrug",
       gesture: isFirst ? "wink" : null,
-    };
+    });
   }
   if (turnTone === "curious" || step === "project" || step === "company") {
-    return { emotion: "flirty", speechStyle: "insight_build", gesture: null };
+    return avoidRepeat({
+      emotion: sentenceIndex % 2 === 0 ? "curious" : "welcoming",
+      speechStyle: sentenceIndex % 2 === 0 ? "chin_explain" : "insight_build",
+      gesture: null,
+    });
   }
   if (step === "services") {
-    return { emotion: "flirty", speechStyle: "vision_frame", gesture: null };
+    return avoidRepeat({
+      emotion: sentenceIndex % 2 === 0 ? "joy" : "welcoming",
+      speechStyle: "vision_frame",
+      gesture: null,
+    });
   }
-  return { emotion: "welcoming", speechStyle: "greet_open", gesture: null };
+  return avoidRepeat({
+    emotion: fallbackEmotions[sentenceIndex % fallbackEmotions.length],
+    speechStyle: fallbackRotation[sentenceIndex % fallbackRotation.length],
+    gesture: null,
+  });
 }
 
 interface HistorySnapshot {
@@ -284,6 +445,9 @@ export function PixyStudioExperience() {
     playSfx,
     speakLine,
     prefetchLine,
+    prefetchLines,
+    cancelPrefetches,
+    hasPreparedLine,
     stopSpeech,
   } = usePixyAudio({ defaultEnabled: true, stageElementRef: stageRootRef });
 
@@ -295,6 +459,8 @@ export function PixyStudioExperience() {
   const [turnTone, setTurnTone] = useState<string>("welcoming");
   const [sentenceEmotion, setSentenceEmotion] = useState<PixyEmotion>("welcoming");
   const [speechStyle, setSpeechStyle] = useState<PixySpeechGestureStyle>("greet_open");
+  const [speechTurnId, setSpeechTurnId] = useState(0);
+  const lastSpeechStyleRef = useRef<PixySpeechGestureStyle | null>(null);
   const [msgIndex, setMsgIndex] = useState(0);
   const [previousLine, setPreviousLine] = useState<string | null>(null);
   const [playbackHandle, setPlaybackHandle] = useState<SpeechPlaybackHandle | null>(null);
@@ -545,6 +711,7 @@ export function PixyStudioExperience() {
             : fallbackIntro;
 
         recentResponsesRef.current = [introLines.join(" ")];
+        prefetchLines(introLines);
         setTurnTone(typeof data.tone === "string" ? data.tone : "welcoming");
         setPreviousLine(null);
         setIsCheckinTurn(false);
@@ -553,6 +720,7 @@ export function PixyStudioExperience() {
         setIsThinking(false);
       } catch {
         if (cancelled || requestVersionRef.current !== version) return;
+        prefetchLines(fallbackIntro);
         setTurnTone("welcoming");
         setPreviousLine(null);
         setIsCheckinTurn(false);
@@ -565,7 +733,7 @@ export function PixyStudioExperience() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [prefetchLines]);
 
   // Prepare & start Kokoro speech AND drive Pixy's contextual facial emotion + prosody hand style!
   useEffect(() => {
@@ -587,10 +755,13 @@ export function PixyStudioExperience() {
       activeLine,
       turnTone,
       isCheckinTurn,
-      isWildcardTurn
+      isWildcardTurn,
+      lastSpeechStyleRef.current
     );
+    lastSpeechStyleRef.current = perf.speechStyle;
     setSentenceEmotion(perf.emotion);
     setSpeechStyle(perf.speechStyle);
+    setSpeechTurnId((n) => n + 1);
 
     speakLine(activeLine).then((handle) => {
       if (cancelled) return;
@@ -657,7 +828,7 @@ export function PixyStudioExperience() {
         setIsTypingDone(false);
         setIsAudioDone(false);
         setMsgIndex((prev) => prev + 1);
-      }, 220);
+      }, 50);
       return () => clearTimeout(promoteTimer);
     }
 
@@ -684,6 +855,7 @@ export function PixyStudioExperience() {
       }
     ) => {
       unlockAudio(false);
+      cancelPrefetches();
       stopSpeech();
       clearValidationError();
       setHoveredPillNDC(null);
@@ -760,7 +932,7 @@ export function PixyStudioExperience() {
           nextLines.join(" "),
         ];
 
-        prefetchLine(nextLines[0]);
+        prefetchLines(nextLines);
 
         if (nextStep === "complete") {
           playSfx("delight");
@@ -774,7 +946,7 @@ export function PixyStudioExperience() {
       } catch {
         if (requestVersionRef.current !== version) return;
         const fallbackLines = getOfflineFallback(nextStep, nextFormData, userInput);
-        prefetchLine(fallbackLines[0]);
+        prefetchLines(fallbackLines);
         if (nextStep === "complete") {
           playSfx("delight");
         }
@@ -786,6 +958,7 @@ export function PixyStudioExperience() {
       }
     },
     [
+      cancelPrefetches,
       clearValidationError,
       fireGesture,
       flowMode,
@@ -793,7 +966,7 @@ export function PixyStudioExperience() {
       messages,
       msgIndex,
       playSfx,
-      prefetchLine,
+      prefetchLines,
       previousLine,
       step,
       stopSpeech,
@@ -804,6 +977,7 @@ export function PixyStudioExperience() {
 
   const handleBack = useCallback(() => {
     playSfx("click");
+    cancelPrefetches();
     stopSpeech();
     clearValidationError();
     setHoveredPillNDC(null);
@@ -832,7 +1006,7 @@ export function PixyStudioExperience() {
     setStepControlsUnlocked(true);
     setIsThinking(false);
     fireGesture("invite_input");
-  }, [clearValidationError, fireGesture, playSfx, stopSpeech]);
+  }, [cancelPrefetches, clearValidationError, fireGesture, playSfx, stopSpeech]);
 
   const submitLeadAndComplete = useCallback(
     async (email: string, phone: string) => {
@@ -894,6 +1068,7 @@ export function PixyStudioExperience() {
 
       // Wildcard chosen (other than the 3 core services): dramatically & flirtingly refuse!
       unlockAudio(false);
+      cancelPrefetches();
       stopSpeech();
       registerUserAnswerActivity(false);
       playSfx("giggle");
@@ -943,7 +1118,7 @@ export function PixyStudioExperience() {
           ...recentResponsesRef.current.slice(-3),
           nextLines.join(" "),
         ];
-        prefetchLine(nextLines[0]);
+        prefetchLines(nextLines);
         setTurnTone(typeof data.tone === "string" ? data.tone : "sassy");
         setMessages(nextLines);
         setMsgIndex(0);
@@ -955,7 +1130,7 @@ export function PixyStudioExperience() {
           ...recentResponsesRef.current.slice(-3),
           fallbackLines.join(" "),
         ];
-        prefetchLine(fallbackLines[0]);
+        prefetchLines(fallbackLines);
         setTurnTone("sassy");
         setMessages(fallbackLines);
         setMsgIndex(0);
@@ -964,12 +1139,13 @@ export function PixyStudioExperience() {
     },
     [
       advanceToStep,
+      cancelPrefetches,
       fireGesture,
       formData,
       messages,
       msgIndex,
       playSfx,
-      prefetchLine,
+      prefetchLines,
       registerUserAnswerActivity,
       stopSpeech,
       unlockAudio,
@@ -1052,7 +1228,10 @@ export function PixyStudioExperience() {
    */
   const isComputing =
     !checkinGazeActive &&
-    (isThinking || (Boolean(activeLine) && !playbackHandle));
+    (isThinking ||
+      (Boolean(activeLine) &&
+        !playbackHandle &&
+        !(msgIndex > 0 && hasPreparedLine(activeLine))));
 
   /**
    * Show Pixy's Notes/Verify Tablet across the computing gap right after user input:
@@ -1238,6 +1417,7 @@ export function PixyStudioExperience() {
         emotion={activeEmotion}
         gazeMode={gazeMode}
         speechStyle={speechStyle}
+        speechTurnId={speechTurnId}
         computingStyle={computingStyle}
         showNotesTablet={showNotesTablet}
         notesTabletMode={notesTabletMode}

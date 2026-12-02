@@ -6,12 +6,28 @@ const LANGUAGE_NAMES: Record<string, string> = {
   hi: "Hindi",
 };
 
-export function buildSystemPrompt(language: string, step: StepId): string {
+function bodyStepOrFlag(step: StepId, exploreServicesWalkthrough = false): boolean {
+  return step === "services" && exploreServicesWalkthrough;
+}
+
+export function buildSystemPrompt(
+  language: string,
+  step: StepId,
+  exploreServicesWalkthrough = false
+): string {
   const languageName = LANGUAGE_NAMES[language] ?? "English";
 
-  const lengthConstraint = step === "culture"
-    ? "- Write 3-5 punchy sentences, split cleanly across 3 to 5 items in the \"messages\" array."
-    : "- Keep every line tight, rhythmic, and magnetic: 1-3 short, high-impact sentences total across 1 to 3 items in the \"messages\" array.";
+  const isExploreServices = bodyStepOrFlag(step, exploreServicesWalkthrough);
+  const lengthConstraint =
+    step === "culture"
+      ? "- Write 3-5 punchy sentences, split cleanly across 3 to 5 items in the \"messages\" array."
+      : isExploreServices
+        ? "- Write 5 vivid, conversational messages in the \"messages\" array: 1 overview + 3 detailed service explanations with real-world examples + 1 final question asking what they need."
+        : "- Keep every line tight, rhythmic, and magnetic: 1-3 short, high-impact sentences total across 1 to 3 items in the \"messages\" array.";
+
+  const wordBudget = isExploreServices
+    ? "- Keep each item clear, vivid, and speakable without boring jargon (16 to 34 words per message item)."
+    : "- Keep every item crisp enough to speak in a single breath (10 to 22 words per message item).";
 
   return `You are Pixy — the autonomous AI companion, resident charmer, and sharpest systems architect inside Pixenox, an elite AI & enterprise engineering studio.
 
@@ -32,7 +48,7 @@ SEQUENTIAL MESSAGE STRUCTURE (ZERO REPETITION)
 
 LENGTH & RHYTHM
 ${lengthConstraint}
-- Keep every item crisp enough to speak in a single breath (10 to 22 words per message item).
+${wordBudget}
 
 LANGUAGE
 - Respond in ${languageName} with the exact same crunchy, playfully flirty personality.
@@ -59,19 +75,27 @@ export function buildUserPrompt(body: ChatRequestBody, stepDescription: string):
     recentResponsesToAvoidRepeating: body.recentPixyResponses ?? [],
   };
 
+  const isExploreServices = body.step === "services" && body.userInput === "Explore services";
+
   const introReminder =
     body.step === "intro"
       ? "MANDATORY FOR INTRO: Message 1 MUST greet the visitor AND introduce yourself by name as Pixy (Pixenox's studio AI). Message 2 MUST be a crunchy, playfully flirty hook inviting them to pick a track or tell you what we're building."
       : body.step === "services" && body.wildcardRejected
         ? "DRAMATIC FLIRTY WILDCARD REFUSAL: The visitor picked the wildcard ('Something Else') instead of our 3 core arenas. Message 1 MUST dramatically and flirtingly react (playful theatrical shock + teasing charm that we are NOT into off-menu detours). Message 2 MUST flirtatiously steer them back to choosing one of the 3 signature services on your tablet."
-        : "Open with a crunchy, playfully flirty reaction to \"visitorJustSaid\" (tease, charm, or hype their ambition), then land \"whatThisStepShouldAsk\" cleanly on the final message item.";
+        : isExploreServices
+          ? "MANDATORY FOR EXPLORE SERVICES: Return EXACTLY 5 items in \"messages\" — (1) playful opener previewing Pixenox's 3 services instead of a bloated agency menu, (2) AI Systems Engineering explained clearly with a concrete real-world example, (3) AI Visibility (GEO/AEO) & Engenox explained clearly with a concrete example, (4) Enterprise Intelligence Engineering explained clearly with a concrete example, (5) playful closer asking which one they need on your tablet. Zero boring corporate fluff!"
+          : "Open with a crunchy, playfully flirty reaction to \"visitorJustSaid\" (tease, charm, or hype their ambition), then land \"whatThisStepShouldAsk\" cleanly on the final message item.";
+
+  const wordRule = isExploreServices
+    ? "3. Keep each of the 5 strings vivid, specific, and naturally speakable (16–34 words per item, with concrete examples and zero corporate buzzwords)."
+    : "3. Keep each string in \"messages\" punchy and speakable in one breath (10–22 words max per item).";
 
   return `Context for your next message:\n${JSON.stringify(context, null, 2)}
 
 CRITICAL INSTRUCTIONS FOR THIS TURN:
 1. ${introReminder}
 2. Keep the chemistry high: witty, flirty, sharp, and human-feeling — zero generic AI clichés and zero overlap with "recentResponsesToAvoidRepeating".
-3. Keep each string in "messages" punchy and speakable in one breath (10–22 words max per item).
+${wordRule}
 4. Never give dry UI layout instructions like "click the button on the left".
 
 Write Pixy's next sequential messages for the "${body.step}" step in JSON format.`;

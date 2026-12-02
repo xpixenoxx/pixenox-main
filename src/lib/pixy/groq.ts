@@ -2,14 +2,18 @@ import "server-only";
 import Groq from "groq-sdk";
 import { buildSystemPrompt, buildUserPrompt } from "./prompts";
 import { ChatRequestBody } from "./types";
-import { STEP_INTENT, WILDCARD_REJECT_INTENT } from "./conversation";
+import {
+  SERVICES_EXPLORE_INTENT,
+  STEP_INTENT,
+  WILDCARD_REJECT_INTENT,
+} from "./conversation";
 
 let client: Groq | null = null;
 
 function getClient(): Groq | null {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) return null;
-  if (!client) client = new Groq({ apiKey });
+  if (!client) client = new Groq({ apiKey, timeout: 5500 });
   return client;
 }
 
@@ -29,10 +33,14 @@ export async function generatePixyMessage(body: ChatRequestBody): Promise<GroqTu
   if (!groq) return null;
 
   try {
+    const isExploreServices =
+      body.step === "services" && body.userInput === "Explore services";
     const stepIntent =
       body.step === "services" && body.wildcardRejected
         ? WILDCARD_REJECT_INTENT
-        : STEP_INTENT[body.step];
+        : isExploreServices
+          ? SERVICES_EXPLORE_INTENT
+          : STEP_INTENT[body.step];
 
     const completion = await groq.chat.completions.create({
       model: "qwen/qwen3.8-27b",
@@ -40,10 +48,10 @@ export async function generatePixyMessage(body: ChatRequestBody): Promise<GroqTu
       temperature: 0.78,
       presence_penalty: 0.4,
       frequency_penalty: 0.6,
-      max_completion_tokens: 900,
+      max_completion_tokens: isExploreServices ? 620 : 360,
       response_format: { type: "json_object" },
       messages: [
-        { role: "system", content: buildSystemPrompt(body.language, body.step) },
+        { role: "system", content: buildSystemPrompt(body.language, body.step, isExploreServices) },
         { role: "user", content: buildUserPrompt(body, stepIntent) },
       ],
     });

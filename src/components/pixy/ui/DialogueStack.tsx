@@ -62,6 +62,7 @@ export function DialogueStack({
 }: DialogueStackProps) {
   const [displayed, setDisplayed] = useState("");
   const [isTyping, setIsTyping] = useState(false);
+  const [audioPrepDelayed, setAudioPrepDelayed] = useState(false);
 
   const onCompleteRef = useRef(onTypingComplete);
   const onCharRef = useRef(onCharacterTyped);
@@ -69,6 +70,15 @@ export function DialogueStack({
     onCompleteRef.current = onTypingComplete;
     onCharRef.current = onCharacterTyped;
   }, [onTypingComplete, onCharacterTyped]);
+
+  useEffect(() => {
+    if (isThinking || !activeLine || playbackHandle) {
+      setAudioPrepDelayed(false);
+      return;
+    }
+    const timer = setTimeout(() => setAudioPrepDelayed(true), 150);
+    return () => clearTimeout(timer);
+  }, [isThinking, activeLine, playbackHandle]);
 
   const charTimeline = useMemo(
     () => buildNormalizedCharTimeline(activeLine),
@@ -136,7 +146,7 @@ export function DialogueStack({
     };
   }, [activeLine, lineKey, isThinking, playbackHandle, charTimeline]);
 
-  const showThinkingState = isThinking || (Boolean(activeLine) && !playbackHandle);
+  const showThinkingState = isThinking || (Boolean(activeLine) && !playbackHandle && audioPrepDelayed);
 
   return (
     <div className="relative flex w-full flex-col justify-end select-none">

@@ -31,6 +31,61 @@ function createRoundedRectShape(width: number, height: number, radius: number): 
   return s;
 }
 
+function createPixenoxLogoTextures(img: HTMLImageElement): {
+  logoTex: THREE.CanvasTexture;
+  haloTex: THREE.CanvasTexture;
+} {
+  const size = 512;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.drawImage(img, 0, 0, size, size);
+    const imageData = ctx.getImageData(0, 0, size, size);
+    const data = imageData.data;
+
+    for (let i = 0; i < data.length; i += 4) {
+      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      // Smoothly key out dark JPEG background while preserving crisp anti-aliased edges
+      const t = clamp((lum - 36) / (150 - 36), 0, 1);
+      const smooth = t * t * (3 - 2 * t);
+      data[i] = 246;
+      data[i + 1] = 242;
+      data[i + 2] = 255;
+      data[i + 3] = Math.round(smooth * 255);
+    }
+    ctx.putImageData(imageData, 0, 0);
+  }
+
+  const haloCanvas = document.createElement("canvas");
+  haloCanvas.width = size;
+  haloCanvas.height = size;
+  const haloCtx = haloCanvas.getContext("2d");
+  if (haloCtx) {
+    haloCtx.filter = "blur(10px)";
+    haloCtx.drawImage(canvas, 0, 0);
+    haloCtx.filter = "none";
+  }
+
+  const logoTex = new THREE.CanvasTexture(canvas);
+  logoTex.colorSpace = THREE.SRGBColorSpace;
+  logoTex.generateMipmaps = true;
+  logoTex.minFilter = THREE.LinearMipmapLinearFilter;
+  logoTex.magFilter = THREE.LinearFilter;
+  logoTex.needsUpdate = true;
+
+  const haloTex = new THREE.CanvasTexture(haloCanvas);
+  haloTex.colorSpace = THREE.SRGBColorSpace;
+  haloTex.generateMipmaps = true;
+  haloTex.minFilter = THREE.LinearMipmapLinearFilter;
+  haloTex.magFilter = THREE.LinearFilter;
+  haloTex.needsUpdate = true;
+
+  return { logoTex, haloTex };
+}
+
 export function PixyNotesTablet({
   visible,
   mode,
@@ -53,7 +108,9 @@ export function PixyNotesTablet({
     backTrimMat,
     cameraIslandMat,
     lensMat,
-    sparkMat,
+    logoMat,
+    logoHaloMat,
+    placeholderTex,
   } = useMemo(() => {
     const w = 0.272;
     const h = 0.312;
@@ -81,6 +138,9 @@ export function PixyNotesTablet({
     const bInner = createRoundedRectShape(w - 0.024, h - 0.028, 0.014);
     bOuter.holes.push(bInner);
     const btGeo = new THREE.ShapeGeometry(bOuter);
+
+    const pTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
+    pTex.needsUpdate = true;
 
     const cMat = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color("#140b24"),
@@ -111,7 +171,7 @@ export function PixyNotesTablet({
     const btMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color("#8b5cf6"),
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.26,
       side: THREE.DoubleSide,
     });
 
@@ -126,16 +186,33 @@ export function PixyNotesTablet({
     const lMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color("#07040d"),
       emissive: new THREE.Color("#7c3aed"),
-      emissiveIntensity: 0.12,
+      emissiveIntensity: 0.14,
       roughness: 0.08,
       metalness: 0.92,
       side: THREE.DoubleSide,
     });
 
-    const spMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color("#a78bfa"),
+    const lgMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color("#f5f3ff"),
+      map: pTex,
+      emissive: new THREE.Color("#c4b5fd"),
+      emissiveMap: pTex,
+      emissiveIntensity: 0.52,
+      roughness: 0.18,
+      metalness: 0.75,
       transparent: true,
-      opacity: 0.42,
+      alphaTest: 0.04,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    const lgHaloMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#a855f7"),
+      map: pTex,
+      transparent: true,
+      opacity: 0.34,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
       side: THREE.DoubleSide,
     });
 
@@ -151,9 +228,38 @@ export function PixyNotesTablet({
       backTrimMat: btMat,
       cameraIslandMat: camMat,
       lensMat: lMat,
-      sparkMat: spMat,
+      logoMat: lgMat,
+      logoHaloMat: lgHaloMat,
+      placeholderTex: pTex,
     };
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let cancelled = false;
+    let createdLogoTex: THREE.CanvasTexture | null = null;
+    let createdHaloTex: THREE.CanvasTexture | null = null;
+
+    const img = new Image();
+    img.src = "/logo.jpg";
+    img.onload = () => {
+      if (cancelled) return;
+      const { logoTex, haloTex } = createPixenoxLogoTextures(img);
+      createdLogoTex = logoTex;
+      createdHaloTex = haloTex;
+      logoMat.map = logoTex;
+      logoMat.emissiveMap = logoTex;
+      logoMat.needsUpdate = true;
+      logoHaloMat.map = haloTex;
+      logoHaloMat.needsUpdate = true;
+    };
+
+    return () => {
+      cancelled = true;
+      createdLogoTex?.dispose();
+      createdHaloTex?.dispose();
+    };
+  }, [logoMat, logoHaloMat]);
 
   useEffect(() => {
     return () => {
@@ -168,7 +274,9 @@ export function PixyNotesTablet({
       backTrimMat.dispose();
       cameraIslandMat.dispose();
       lensMat.dispose();
-      sparkMat.dispose();
+      logoMat.dispose();
+      logoHaloMat.dispose();
+      placeholderTex.dispose();
     };
   }, [
     chassisGeo,
@@ -182,7 +290,9 @@ export function PixyNotesTablet({
     backTrimMat,
     cameraIslandMat,
     lensMat,
-    sparkMat,
+    logoMat,
+    logoHaloMat,
+    placeholderTex,
   ]);
 
   useFrame((state, delta) => {
@@ -210,14 +320,18 @@ export function PixyNotesTablet({
     anchorRef.current.rotation.set(0, yaw, 0);
     anchorRef.current.scale.setScalar(safeS * (isMobile ? 1.1 : 1.0));
 
-    // Screen glow & trim subtle pulse
+    // Screen glow, rear trim & Pixenox logo subtle pulse
     const glowTint = mode === "check" ? "#34d399" : "#67e8f9";
     rimMat.opacity = clamp(0.54 + Math.sin(t * 3.2) * 0.15, 0, 1);
     rimMat.color.set(glowTint);
     backTrimMat.color.set(mode === "check" ? "#34d399" : "#a855f7");
-    backTrimMat.opacity = clamp(0.32 + Math.sin(t * 2.8) * 0.08, 0, 1);
+    backTrimMat.opacity = clamp(0.24 + Math.sin(t * 2.8) * 0.08, 0, 1);
     screenMat.emissive.set(mode === "check" ? "#10b981" : "#38bdf8");
     screenMat.emissiveIntensity = 0.48 + Math.sin(t * 4.0) * 0.14;
+    logoMat.emissive.set(mode === "check" ? "#a7f3d0" : "#ddd6fe");
+    logoMat.emissiveIntensity = 0.50 + Math.sin(t * 2.6) * 0.12;
+    logoHaloMat.color.set(mode === "check" ? "#34d399" : "#a855f7");
+    logoHaloMat.opacity = clamp(0.30 + Math.sin(t * 2.6) * 0.08, 0, 1);
 
     // Animated writing target on the Pixy-facing screen surface (+Z side)
     if (penTargetRef?.current) {
@@ -243,18 +357,21 @@ export function PixyNotesTablet({
         {/* Writing target anchor on the Pixy-facing screen surface */}
         <group ref={penTargetRef} position={[0, 0.03, 0.011]} />
 
-        {/* Sleek Rear Shell Details (-Z in local space -> faces user cleanly!) */}
-        <mesh position={[0, 0, -0.0076]} rotation={[0, Math.PI, 0]} geometry={backTrimGeo} material={backTrimMat} />
-        <mesh position={[-0.084, 0.102, -0.0080]} rotation={[0, Math.PI, 0]} geometry={cameraIslandGeo} material={cameraIslandMat} />
-        <mesh position={[-0.084, 0.116, -0.0086]} rotation={[0, Math.PI, 0]} material={lensMat}>
+        {/* Sleek Rear Shell Details (-Z in local space, proud of chassis back at -0.0085 -> faces user cleanly!) */}
+        <mesh position={[0, 0, -0.0088]} rotation={[0, Math.PI, 0]} geometry={backTrimGeo} material={backTrimMat} />
+        <mesh position={[-0.084, 0.102, -0.0090]} rotation={[0, Math.PI, 0]} geometry={cameraIslandGeo} material={cameraIslandMat} />
+        <mesh position={[-0.084, 0.116, -0.0094]} rotation={[0, Math.PI, 0]} material={lensMat}>
           <circleGeometry args={[0.009, 20]} />
         </mesh>
-        <mesh position={[-0.084, 0.088, -0.0086]} rotation={[0, Math.PI, 0]} material={lensMat}>
+        <mesh position={[-0.084, 0.088, -0.0094]} rotation={[0, Math.PI, 0]} material={lensMat}>
           <circleGeometry args={[0.009, 20]} />
         </mesh>
-        {/* Subtle minimal emblem accent bar on the back of the tablet */}
-        <mesh position={[0, 0, -0.0082]} rotation={[0, Math.PI, 0]} material={sparkMat}>
-          <planeGeometry args={[0.032, 0.004]} />
+        {/* Backlit Metallic Pixenox Emblem & Soft Violet Halo on Rear Shell */}
+        <mesh position={[0, -0.006, -0.0090]} rotation={[0, Math.PI, 0]} material={logoHaloMat} renderOrder={2}>
+          <planeGeometry args={[0.126, 0.126]} />
+        </mesh>
+        <mesh position={[0, -0.006, -0.0093]} rotation={[0, Math.PI, 0]} material={logoMat} renderOrder={3}>
+          <planeGeometry args={[0.118, 0.118]} />
         </mesh>
       </group>
     </group>

@@ -3,6 +3,7 @@ import os
 import sys
 import threading
 import urllib.request
+from collections import OrderedDict
 from pathlib import Path
 
 # Guard against detached Windows spawn (stdio="ignore" / pythonw) where stdout/stderr are None
@@ -100,6 +101,14 @@ print(f"[Kokoro TTS] Model : {model_path}")
 print(f"[Kokoro TTS] Voices: {voices_path} (voice={VOICE}, speed={SPEED})")
 kokoro = Kokoro(model_path, voices_path)
 synth_lock = threading.Lock()
+wav_cache: OrderedDict[tuple[str, str, float], bytes] = OrderedDict()
+MAX_CACHE_ITEMS = 64
+
+# Warm up ONNX runtime once at boot so the very first line is fast
+try:
+    kokoro.create("Ready.", voice=VOICE, speed=SPEED, lang="en-us")
+except Exception:
+    pass
 
 app = FastAPI(title="Pixy Kokoro TTS Server")
 
@@ -121,17 +130,37 @@ def synthesize(req: TTSRequest):
     if not text:
         raise HTTPException(status_code=400, detail="Missing text")
 
+    use_voice = req.voice or VOICE
+    use_speed = float(req.speed or SPEED)
+    cache_key = (text, use_voice, use_speed)
+
+    cached = wav_cache.get(cache_key)
+    if cached is not None:
+        wav_cache.move_to_end(cache_key)
+        return Response(content=cached, media_type="audio/wav")
+
     with synth_lock:
+        cached_inner = wav_cache.get(cache_key)
+        if cached_inner is not None:
+            wav_cache.move_to_end(cache_key)
+            return Response(content=cached_inner, media_type="audio/wav")
+
         samples, sample_rate = kokoro.create(
             text,
-            voice=req.voice or VOICE,
-            speed=req.speed or SPEED,
+            voice=use_voice,
+            speed=use_speed,
             lang="en-us",
         )
 
     buf = io.BytesIO()
     sf.write(buf, samples, sample_rate, format="WAV")
-    return Response(content=buf.getvalue(), media_type="audio/wav")
+    wav_bytes = buf.getvalue()
+
+    wav_cache[cache_key] = wav_bytes
+    if len(wav_cache) > MAX_CACHE_ITEMS:
+        wav_cache.popitem(last=False)
+
+    return Response(content=wav_bytes, media_type="audio/wav")
 
 
 if __name__ == "__main__":

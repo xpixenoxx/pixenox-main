@@ -31,7 +31,15 @@ export type PixySpeechGestureStyle =
   | "curious_inquire"
   | "witty_aside"
   | "insight_build"
-  | "triumph_lock";
+  | "triumph_lock"
+  | "story_count"
+  | "enthusiastic_pop"
+  | "playful_shrug"
+  | "self_chest"
+  | "idea_temple"
+  | "confident_fold"
+  | "chin_explain"
+  | "core_unite";
 
 export type PixyComputingStyle =
   | "chin_ponder"

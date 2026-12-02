@@ -269,7 +269,7 @@ export function PixyServicesTablet({
       {/* Top Camera / Status LED */}
       <mesh position={[0, 0.181, 0.0085]}>
         <circleGeometry args={[0.0034, 16]} />
-        <meshBasicMaterial color={wildcardRejectCount > 0 ? "#f472b6" : "#67e8f9"} />
+        <meshBasicMaterial color={wildcardRejectCount > 0 ? "#ef4444" : "#67e8f9"} />
       </mesh>
 
       {/* Two subtle playful holographic accent ticks above top-right corner */}

@@ -141,7 +141,10 @@ export const STEP_CONFIG: Record<StepId, StepConfig> = {
   services: {
     id: "services",
     component: "buttons",
-    fallback: (formData) => {
+    fallback: (formData, userInput) => {
+      if (userInput === "Explore services") {
+        return getExploreServicesWalkthrough(formData);
+      }
       const name = firstName(formData);
       return name
         ? [
@@ -357,6 +360,29 @@ export const STEP_INTENT: Record<StepId, string> = {
   careers_redirect: "They clicked 'Come work here'. Give 2–3 cheeky, charming sentences joking about wanting to work alongside you every day and celebrating builders who ship production magic without hand-holding, ending with 'Routing you to careers now'. Do NOT ask a question.",
   explore: "They clicked 'See how we operate'. Deliver 4 crunchy, magnetic sentences using ONLY these verified Pixenox facts (never invent client metrics): 1) A playful opener admiring someone who checks under the hood first, noting Pixenox engineers governed multi-agent AI systems and enterprise intelligence platforms. 2) We build AI Visibility (GEO & AEO) infrastructure and created Engenox — our unified SEO, GEO, and AEO operating system — alongside our live product Unool. 3) Seductive studio-grade interface craft paired with deterministic production architecture. 4) Compounding systems over disposable features — routing you to our engineering overview now.",
 };
+
+export const SERVICES_EXPLORE_INTENT =
+  "The visitor just clicked 'Explore services'. " +
+  "Deliver 5 lively, concrete, non-boring sequential messages (no corporate jargon, no markdown): " +
+  "1) Open playfully by previewing that Pixenox focuses on three sharp engineering arenas instead of a bloated agency menu. " +
+  "2) Service 1 — AI Systems Engineering: explain autonomous multi-agent workflows and AI copilots with a concrete example (e.g., an AI ops agent that triages support tickets, processes complex invoices, or routes leads accurately without hallucinating). " +
+  "3) Service 2 — AI Visibility (GEO/AEO) & Engenox: explain getting brands cited by ChatGPT, Perplexity, and Google AI Overviews with a concrete example (e.g., fixing hidden crawl blockers and entity gaps via our Engenox platform so AI engines recommend you first when buyers ask who to hire). " +
+  "4) Service 3 — Enterprise Intelligence Engineering: explain unifying messy internal systems into live decision platforms with a concrete example (e.g., syncing disconnected CRM, ERP, and spreadsheets into one real-time command center without ripping out existing tools). " +
+  "5) Punchy closer asking what they actually need and inviting them to pick an arena on your tablet.";
+
+export function getExploreServicesWalkthrough(formData: FormData): string[] {
+  const name = firstName(formData);
+  const opener = name
+    ? `Alright ${name}, let me break down what we actually build — no bloated agency menu here, just three sharp engineering arenas.`
+    : "Alright, let me break down what we actually build — no bloated agency menu here, just three sharp engineering arenas.";
+  return [
+    opener,
+    "First is AI Systems Engineering — we build autonomous agents and copilots with strict guardrails, like an ops agent that triages customer requests or processes complex documents in seconds without making things up.",
+    "Second is AI Visibility, GEO and AEO, powered by our Engenox platform — when buyers ask ChatGPT, Perplexity, or Google AI who to hire, we fix your site's crawl and entity signals so AI recommends you instead of a competitor.",
+    "Third is Enterprise Intelligence Engineering — we connect messy ERPs, CRMs, and spreadsheets into one live command center, so your team sees real-time revenue, inventory, and bottlenecks without replacing the tools you already use.",
+    "Now that you know how we build, tell me — which one of these do you need?",
+  ];
+}
 
 export const WILDCARD_REJECT_INTENT =
   "The visitor just chose the wildcard 'Something Else' option instead of one of Pixenox's 3 signature services. React DRAMATICALLY and FLIRTINGLY that Pixenox is strictly NOT into off-menu wildcards or random side quests (playful theatrical shock + magnetic charm), tease them for testing you, and flirtatiously steer them back to picking one of the 3 real arenas on your tablet: AI Systems Engineering, AI Visibility (GEO/AEO) & Engenox, or Enterprise Intelligence Engineering. Set tone to 'sassy' or 'flirty'.";
