@@ -149,13 +149,15 @@ function PointerListener({ pointerRef }: { pointerRef: React.MutableRefObject<Po
       pointerRef.current.active = false;
     };
 
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointermove", onPointerMove, { passive: true, capture: true });
+    window.addEventListener("pointerdown", onPointerMove, { passive: true, capture: true });
     window.addEventListener("touchmove", onTouchMove, { passive: true });
-    window.addEventListener("pointerleave", onLeave, { passive: true });
+    document.addEventListener("mouseleave", onLeave, { passive: true });
     return () => {
-      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointermove", onPointerMove, { capture: true });
+      window.removeEventListener("pointerdown", onPointerMove, { capture: true });
       window.removeEventListener("touchmove", onTouchMove);
-      window.removeEventListener("pointerleave", onLeave);
+      document.removeEventListener("mouseleave", onLeave);
     };
   }, [pointerRef]);
 
@@ -816,6 +818,7 @@ function RiggedPixyActor({
   const spinePitchSpring = useRef(createSpring1D(0));
   const spineTwistSpring = useRef(createSpring1D(0));
   const hoverYSpring = useRef(createSpring1D(0));
+  const cursorPresenceSpring = useRef(createSpring1D(0));
   const speechPhaseStartRef = useRef(0);
   const lastSpeechBeatRef = useRef(-1);
   const pendingTurnBlinkRef = useRef(false);
@@ -1014,10 +1017,16 @@ function RiggedPixyActor({
   const scratchLocalQuat = useMemo(() => new THREE.Quaternion(), []);
   const currentGlowColor = useRef(new THREE.Color("#8b5cf6"));
 
-  const headScreenAnchorNDC = useMemo(
-    () => ({ x: isMobile ? 0.0 : 0.32, y: isMobile ? 0.24 : 0.08 }),
-    [isMobile]
-  );
+  const headScreenAnchorNDC = useMemo(() => {
+    const aspect = size.width / Math.max(1, size.height);
+    const halfH = 5.35 * Math.tan((36 * Math.PI) / 360);
+    const halfW = halfH * aspect;
+    const headWorldY = stageY + actorScale * 0.14;
+    return {
+      x: clamp(stageX / halfW, -0.65, 0.65),
+      y: clamp((headWorldY - 0.06) / halfH, -0.65, 0.65),
+    };
+  }, [actorScale, size.height, size.width, stageX, stageY]);
 
   // Direct AI-Bot Sensor Interactions on Pixy
   const handlePixyPointerMove = (e: ThreeEvent<PointerEvent>) => {
@@ -1157,14 +1166,14 @@ function RiggedPixyActor({
           ? "hurray"
           : isCheckingIn
             ? "curious"
-            : isSensorPerked
-              ? "joy"
-              : mood === "thinking"
-                ? computingStyle === "budget_abacus"
-                  ? "sassy"
-                  : "curious"
-                : mood === "budget"
-                  ? "sassy"
+            : mood === "thinking"
+              ? computingStyle === "budget_abacus"
+                ? "sassy"
+                : "curious"
+              : mood === "budget"
+                ? "sassy"
+                : emotion === "neutral" && isSensorPerked
+                  ? "joy"
                   : emotion;
 
     // Autonomous Bot Idle Micro-Scanner (crisp discrete look-checks like Astro Bot / Vector!)
@@ -1188,8 +1197,18 @@ function RiggedPixyActor({
     let torsoForwardLean = 0;
     let stageConvoYawTarget = cameraFacingYaw;
 
-    const pointerFresh =
-      pointerRef.current.active && now - pointerRef.current.lastMoveAt < 4500;
+    const pointerRecent =
+      !reducedMotion &&
+      (isHoveringPixyRef.current ||
+        (pointerRef.current.active && now - pointerRef.current.lastMoveAt < 10000));
+    const cursorPresence = clamp(
+      stepSpring1D(cursorPresenceSpring.current, pointerRecent ? 1 : 0, 26, 10.2, dt),
+      0,
+      1
+    );
+    const softCurve = (val: number, maxMag: number) => maxMag * Math.tanh(val / maxMag);
+    const cursorYaw = softCurve((pointerRef.current.x - headScreenAnchorNDC.x) * 0.94, 0.80);
+    const cursorPitch = softCurve((pointerRef.current.y - headScreenAnchorNDC.y) * 0.96, 0.62);
 
     if (isCheckingIn || gazeMode === "user_checkin") {
       // 10-Second User Inactivity Check-In (kept 100% intact!):
@@ -1206,11 +1225,6 @@ function RiggedPixyActor({
         torsoForwardLean = 0.068;
         stageConvoYawTarget = cameraFacingYaw; // Dead-straight at user!
       }
-    } else if (isSensorPerked) {
-      targetGazeX = clamp((pointerRef.current.x - headScreenAnchorNDC.x) * 0.35, -0.32, 0.32);
-      targetGazeY = 0.06;
-      targetRoll = 0.09;
-      stageConvoYawTarget = cameraFacingYaw;
     } else if (isHurray) {
       targetGazeX = 0.0;
       targetGazeY = 0.06;
@@ -1230,8 +1244,8 @@ function RiggedPixyActor({
       stageConvoYawTarget = cameraFacingYaw;
       torsoForwardLean = 0.038;
       if (hoveredServiceNDC) {
-        targetGazeX = clamp((hoveredServiceNDC.x - headScreenAnchorNDC.x) * 0.50, -0.42, 0.42);
-        targetGazeY = clamp((hoveredServiceNDC.y - headScreenAnchorNDC.y) * 0.52, -0.36, 0.30);
+        targetGazeX = clamp((hoveredServiceNDC.x - headScreenAnchorNDC.x) * 0.60, -0.50, 0.50);
+        targetGazeY = clamp((hoveredServiceNDC.y - headScreenAnchorNDC.y) * 0.62, -0.42, 0.36);
         targetRoll = -targetGazeX * 0.12;
       } else if (mood === "speaking") {
         targetGazeX = 0.0;
@@ -1333,9 +1347,12 @@ function RiggedPixyActor({
         freeTalkingMask * (humanSway * 0.088 + speechSubDir * 0.068);
       stageConvoYawTarget = cameraFacingYaw + talkYawAccent;
       targetGazeX =
-        freeTalkingMask * (speechSubDir * 0.145 + humanSway * 0.080);
+        freeTalkingMask * (speechSubDir * 0.11 + humanSway * 0.055);
       targetGazeY =
-        -0.02 + phrasePulse * 0.048 - beatOnsetEnv * 0.035 * freeTalkingMask + Math.sin(t * 1.15) * 0.026 * spPresence;
+        -0.02 +
+        phrasePulse * 0.042 -
+        beatOnsetEnv * 0.030 * freeTalkingMask +
+        Math.sin(t * 1.15) * 0.022 * spPresence;
       torsoForwardLean =
         0.052 +
         phrasePulse * 0.062 +
@@ -1376,29 +1393,21 @@ function RiggedPixyActor({
         // Default greet_open: bold +12°/-12° video head tilts across beats!
         targetRoll = (speechSubBeat === 0 ? -0.20 : speechSubBeat === 1 ? 0.08 : speechSubBeat === 2 ? 0.15 : -0.12) + humanSway * 0.05;
       }
-    } else if (gazeMode === "input" || hoveredPillNDC) {
-      // WHILE USER IS GIVING INPUT / CHOOSING OPTIONS:
-      // Rotate left from `cameraFacingYaw` towards the input / options column!
+    } else if (hoveredPillNDC) {
+      stageConvoYawTarget = cameraFacingYaw - (isMobile ? 0 : 0.14);
+      torsoForwardLean = 0.052;
+      targetGazeX = clamp((hoveredPillNDC.x - headScreenAnchorNDC.x) * 0.78, -0.75, 0.65);
+      targetGazeY = clamp((hoveredPillNDC.y - headScreenAnchorNDC.y) * 0.85, -0.58, 0.58);
+      targetRoll = -targetGazeX * 0.10;
+    } else if (gazeMode === "input") {
+      // Base attention toward input/options; additive cursor layer below blends cursor follow seamlessly!
       stageConvoYawTarget = cameraFacingYaw - (isMobile ? 0 : 0.18);
       torsoForwardLean = 0.058;
-
-      if (hoveredPillNDC) {
-        targetGazeX = clamp((hoveredPillNDC.x - headScreenAnchorNDC.x) * 0.62, -0.54, 0.45);
-        targetGazeY = clamp((hoveredPillNDC.y - headScreenAnchorNDC.y) * 0.80, -0.48, 0.48);
-        targetRoll = -0.06;
-      } else {
-        const ix = inputTargetNDC?.x ?? (isMobile ? 0 : -0.46);
-        const iy = inputTargetNDC?.y ?? (isMobile ? -0.32 : -0.14);
-        targetGazeX = clamp((ix - headScreenAnchorNDC.x) * 0.58, -0.52, 0.45);
-        targetGazeY = clamp((iy - headScreenAnchorNDC.y) * 0.78, -0.48, 0.48);
-        targetRoll = -0.06;
-      }
-    } else if (pointerFresh && !reducedMotion) {
-      stageConvoYawTarget = cameraFacingYaw;
-      targetGazeX = clamp((pointerRef.current.x - headScreenAnchorNDC.x) * 0.72, -0.62, 0.62);
-      targetGazeY = clamp((pointerRef.current.y - headScreenAnchorNDC.y) * 0.78, -0.55, 0.55);
-      targetRoll = -targetGazeX * 0.07;
-      if (isHoveringPixyRef.current) torsoForwardLean = 0.04;
+      const ix = inputTargetNDC?.x ?? (isMobile ? 0 : -0.46);
+      const iy = inputTargetNDC?.y ?? (isMobile ? -0.32 : -0.14);
+      targetGazeX = clamp((ix - headScreenAnchorNDC.x) * 0.62, -0.58, 0.48);
+      targetGazeY = clamp((iy - headScreenAnchorNDC.y) * 0.80, -0.50, 0.50);
+      targetRoll = -0.06;
     } else {
       stageConvoYawTarget = cameraFacingYaw;
       targetGazeX = scan.scanYawOffset;
@@ -1406,24 +1415,69 @@ function RiggedPixyActor({
       targetRoll = scan.scanYawOffset * -0.22;
     }
 
+    // Additive Continuous Cursor Head-Follow Layer:
+    // Smoothly turns Pixy's eyes, head, neck & upper torso with the cursor direction
+    // WITHOUT cancelling any active facial expression, speech beat, nod, or arm gesture!
+    const isTargetingHoverItem = Boolean(hoveredPillNDC || hoveredServiceNDC);
+    const isHardOverridePose =
+      inErrorBurst || (isCheckingIn && checkinPhase > 0.80) || reducedMotion;
+    const isSpeakingAction =
+      isActivelyTalking || isWaving || isWinking;
+    const isBusyExpressiveAction =
+      mood === "thinking" ||
+      showServicesTablet ||
+      showNameTablet ||
+      showCompanyTablet ||
+      showEmailTablet ||
+      isHurray ||
+      isDramaticReject ||
+      isCheckingIn;
+
+    let cursorFollowBlend = 0;
+    if (!isTargetingHoverItem && !isHardOverridePose && cursorPresence > 0.002) {
+      if (isSpeakingAction) {
+        cursorFollowBlend = 0.64 * cursorPresence;
+        targetGazeX = targetGazeX * (1 - 0.25 * cursorFollowBlend) + cursorYaw * cursorFollowBlend;
+        targetGazeY = targetGazeY + cursorPitch * 0.56 * cursorFollowBlend;
+        targetRoll += -cursorYaw * 0.11 * cursorFollowBlend;
+        stageConvoYawTarget += clamp(cursorYaw * 0.12, -0.10, 0.10) * cursorFollowBlend;
+      } else if (isBusyExpressiveAction) {
+        cursorFollowBlend = 0.45 * cursorPresence;
+        targetGazeX = targetGazeX * (1 - 0.35 * cursorFollowBlend) + cursorYaw * cursorFollowBlend;
+        targetGazeY = targetGazeY * (1 - 0.35 * cursorFollowBlend) + cursorPitch * 0.85 * cursorFollowBlend;
+        targetRoll += -cursorYaw * 0.08 * cursorFollowBlend;
+        stageConvoYawTarget += clamp(cursorYaw * 0.08, -0.07, 0.07) * cursorFollowBlend;
+      } else {
+        cursorFollowBlend = 0.95 * cursorPresence;
+        targetGazeX = targetGazeX * (1 - cursorFollowBlend) + cursorYaw * cursorFollowBlend;
+        targetGazeY = targetGazeY * (1 - cursorFollowBlend) + cursorPitch * cursorFollowBlend;
+        targetRoll = targetRoll * (1 - cursorFollowBlend * 0.65) + -cursorYaw * 0.14 * cursorFollowBlend;
+        stageConvoYawTarget += clamp(cursorYaw * 0.16, -0.14, 0.13) * cursorFollowBlend;
+      }
+      if (isSensorPerked) {
+        targetRoll += 0.05;
+        torsoForwardLean = Math.max(torsoForwardLean, 0.048);
+      }
+    }
+
     if (isVibing) targetRoll = Math.sin(t * 5.6) * 0.08;
 
-    // Relaxed human-like damping while talking; snappy servo response for actions/errors
-    const eyePos = stepSpring2D(eyeSpring.current, targetGazeX, targetGazeY, 225, 30, dt);
+    // Crisp "eyes lead -> head/neck turn -> shoulder follow" Pixar hierarchy!
+    const eyePos = stepSpring2D(eyeSpring.current, targetGazeX, targetGazeY, 260, 28, dt);
     const headPos = stepSpring2D(
       headSpring.current,
       targetGazeX,
       targetGazeY,
-      isActivelyTalking ? 46 : 90,
-      isActivelyTalking ? 12.6 : 19,
+      isActivelyTalking ? 58 : 115,
+      isActivelyTalking ? 13.8 : 20.2,
       dt
     );
-    const torsoPos = stepSpring2D(torsoSpring.current, targetGazeX, targetGazeY, 42, 12.4, dt);
+    const torsoPos = stepSpring2D(torsoSpring.current, targetGazeX, targetGazeY, 48, 13.5, dt);
     const rollVal = stepSpring1D(
       headRollSpring.current,
       targetRoll,
-      isActivelyTalking ? 38 : 81,
-      isActivelyTalking ? 11.2 : 18,
+      isActivelyTalking ? 40 : 88,
+      isActivelyTalking ? 11.4 : 18.2,
       dt
     );
     const spinYaw = stepSpring1D(spinSpring.current, spinTargetRef.current, 54, 15, dt);
@@ -1539,10 +1593,10 @@ function RiggedPixyActor({
 
     const targetSpinePitch =
       torsoForwardLean -
-      torsoPos.y * 0.04 +
+      torsoPos.y * 0.065 +
       (reducedMotion ? 0 : freeTalkingMask * (phrasePulse * 0.048 + Math.sin(t * 1.35) * 0.018));
     const targetSpineTwist =
-      torsoPos.x * 0.16 +
+      torsoPos.x * 0.18 +
       (reducedMotion ? 0 : freeTalkingMask * (humanSway * 0.085 + speechSubDir * 0.068)) +
       (mood === "thinking" ? 0.05 : 0);
     const spinePitch = stepSpring1D(spinePitchSpring.current, targetSpinePitch, 30, 10.2, dt);
@@ -1551,7 +1605,7 @@ function RiggedPixyActor({
       "Spine",
       spinePitch,
       spineTwist,
-      -torsoPos.x * 0.032 - torsoBank * 0.45
+      -torsoPos.x * 0.036 - torsoBank * 0.45
     );
 
     const targetSpeechNod =
@@ -1561,14 +1615,25 @@ function RiggedPixyActor({
           beatOnsetEnv * 0.055 * freeTalkingMask
         : 0;
     const speechJawFollow = stepSpring1D(speechNodSpring.current, targetSpeechNod, 32, 10.6, dt);
-    const totalHeadYaw = headPos.x * 0.46 + errorHeadShakeYaw + dramaticHeadShakeYaw;
+    const totalHeadYaw = clamp(headPos.x * 0.64, -0.54, 0.50) + errorHeadShakeYaw + dramaticHeadShakeYaw;
     const totalHeadPitch =
-      -headPos.y * 0.30 + errorHeadDipPitch + dramaticHeadTiltPitch + nodPitch + speechJawFollow;
-    applyParentSpaceDelta("Neck", totalHeadPitch * 0.32, totalHeadYaw * 0.32, rollVal * 0.35);
-    applyParentSpaceDelta("Head", totalHeadPitch * 0.68, totalHeadYaw * 0.68, rollVal * 0.65);
+      clamp(-headPos.y * 0.44, -0.29, 0.29) +
+      errorHeadDipPitch +
+      dramaticHeadTiltPitch +
+      nodPitch +
+      speechJawFollow;
+    applyParentSpaceDelta("Neck", totalHeadPitch * 0.34, totalHeadYaw * 0.34, rollVal * 0.35);
+    applyParentSpaceDelta("Head", totalHeadPitch * 0.66, totalHeadYaw * 0.66, rollVal * 0.65);
 
-    const talkEyeCounterYaw = isActivelyTalking ? -headPos.x * 0.28 * freeTalkingMask : 0;
-    const eyeExtraYaw = clamp((eyePos.x - headPos.x * 0.45) * 0.38 + talkEyeCounterYaw, -0.32, 0.32);
+    const talkEyeCounterYaw =
+      isActivelyTalking && cursorFollowBlend < 0.1
+        ? -headPos.x * 0.24 * freeTalkingMask
+        : 0;
+    const eyeExtraYaw = clamp(
+      (eyePos.x - headPos.x * (0.45 - 0.18 * cursorFollowBlend)) * 0.38 + talkEyeCounterYaw,
+      -0.34,
+      0.34
+    );
     const eyeExtraPitch = clamp(-(eyePos.y - headPos.y * 0.45) * 0.28, -0.24, 0.24);
     applyParentSpaceDelta("Eye_L", eyeExtraPitch, eyeExtraYaw, 0);
     applyParentSpaceDelta("Eye_R", eyeExtraPitch, eyeExtraYaw, 0);
@@ -2423,12 +2488,15 @@ function RiggedPixyActor({
       1
     );
 
+    // Eyes lead slightly ahead of the head turn so pupils flick cleanly toward cursor first!
+    const eyeLeadX = eyePos.x * 0.72 + (eyePos.x - headPos.x * 0.62) * 0.55;
+    const eyeLeadY = eyePos.y * 0.68 + (eyePos.y - headPos.y * 0.62) * 0.50;
     const gazeX = clamp(
-      eyePos.x * 0.95 + Math.sin(t * 0.65) * 0.04 * freeTalkingMask,
+      eyeLeadX + Math.sin(t * 0.65) * 0.04 * freeTalkingMask * (1 - cursorPresence * 0.6),
       -0.85,
       0.85
     );
-    const gazeY = clamp(eyePos.y * 0.85, -0.75, 0.75);
+    const gazeY = clamp(eyeLeadY, -0.75, 0.75);
     gemUniforms.uEyeGazeL.value.set(gazeX, gazeY);
     gemUniforms.uEyeGazeR.value.set(gazeX, gazeY);
     gemUniforms.uEyeWide.value = clamp(wWide, 0, 1.1);
