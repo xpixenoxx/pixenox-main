@@ -2552,14 +2552,26 @@ function RiggedPixyActor({
       0,
       1
     );
+    const isInSpeechState = mood === "speaking" || spPresence > 0.15 || activeVisemeDrive > 0.03;
     const speakingMask = clamp(
       Math.max(mood === "speaking" ? 0.92 : 0, spPresence * 1.15, activeVisemeDrive),
       0,
       1
     );
-    const nonSpeakingMask = Math.pow(Math.max(0, 1 - speakingMask), 1.35);
+    // Suppress open-mouth idle grins immediately during speech AND mid-sentence pauses
+    // so additive emotion morphs NEVER stack on top of lip-sync visemes!
+    const openEmotionMask = isInSpeechState
+      ? 0
+      : Math.pow(Math.max(0, 1 - speakingMask), 1.6) * clamp(1 - activeVisemeDrive * 2.5, 0, 1);
+    const pauseClosedSmile =
+      mood === "speaking" && activeVisemeDrive < 0.05 ? 0.35 * (1 - activeVisemeDrive * 10) : 0;
 
-    const puckerRelax = 1 - finalOh * 0.78;
+    // Relax smile corners on bilabial closure (M/B/P), pucker (O/W), and F/V tuck
+    const cornerVisemeRelax = clamp(
+      1 - finalMbp * 0.96 - finalOh * 0.88 - finalFv * 0.78 - finalAa * 0.40,
+      0.06,
+      1
+    );
     const wantHappyCorners =
       liveEmotion === "welcoming" ||
       liveEmotion === "joy" ||
@@ -2570,28 +2582,28 @@ function RiggedPixyActor({
     const wSmileCorners = stepSpring1D(
       ms.smileCorners,
       wantHappyCorners || liveEmotion === "neutral"
-        ? speakingMask * 0.92 * puckerRelax
+        ? speakingMask * 0.85 * cornerVisemeRelax
         : 0,
-      115,
-      21.4,
+      140,
+      23,
       dt
     );
     const wSmirkCornerR = stepSpring1D(
       ms.smirkCornerR,
       wantWittyCorners && browSideRef.current === "R"
-        ? speakingMask * 0.85 * puckerRelax
+        ? speakingMask * 0.82 * cornerVisemeRelax
         : 0,
-      115,
-      21.4,
+      140,
+      23,
       dt
     );
     const wSmirkCornerL = stepSpring1D(
       ms.smirkCornerL,
       wantWittyCorners && browSideRef.current === "L"
-        ? speakingMask * 0.85 * puckerRelax
+        ? speakingMask * 0.82 * cornerVisemeRelax
         : 0,
-      115,
-      21.4,
+      140,
+      23,
       dt
     );
 
@@ -2601,64 +2613,67 @@ function RiggedPixyActor({
         ? 0.82
         : liveEmotion === "neutral" || liveEmotion === "joy"
           ? 0.45
-          : 0) * nonSpeakingMask,
-      100,
-      20,
+          : 0) * openEmotionMask,
+      240,
+      28,
       dt
     );
     const wMouthWittyR = stepSpring1D(
       ms.wittyR,
-      wantWittyCorners && browSideRef.current === "R" ? 0.82 * nonSpeakingMask : 0,
-      105,
-      20.5,
+      wantWittyCorners && browSideRef.current === "R" ? 0.82 * openEmotionMask : 0,
+      240,
+      28,
       dt
     );
     const wMouthWittyL = stepSpring1D(
       ms.wittyL,
-      wantWittyCorners && browSideRef.current === "L" ? 0.82 * nonSpeakingMask : 0,
-      105,
-      20.5,
+      wantWittyCorners && browSideRef.current === "L" ? 0.82 * openEmotionMask : 0,
+      240,
+      28,
       dt
     );
     const wMouthJoy = stepSpring1D(
       ms.joyGrin,
-      liveEmotion === "joy" || liveEmotion === "spin" ? 0.80 * nonSpeakingMask : 0,
-      105,
-      20.5,
+      liveEmotion === "joy" || liveEmotion === "spin" ? 0.80 * openEmotionMask : 0,
+      240,
+      28,
       dt
     );
     const wMouthHurray = stepSpring1D(
       ms.hurray,
-      liveEmotion === "hurray" ? 0.92 * nonSpeakingMask : 0,
-      115,
-      21.4,
+      liveEmotion === "hurray" ? 0.92 * openEmotionMask : 0,
+      240,
+      28,
       dt
     );
     const wMouthCurious = stepSpring1D(
       ms.curiousOoh,
       liveEmotion === "curious"
-        ? (isCheckingIn ? 0.62 : mood === "thinking" ? 0.35 : 0.52) * nonSpeakingMask
+        ? (isCheckingIn ? 0.62 : mood === "thinking" ? 0.35 : 0.52) * openEmotionMask
         : 0,
-      125,
-      18,
+      240,
+      28,
       dt
     );
     const wMouthWorried = stepSpring1D(
       ms.worriedOops,
-      liveEmotion === "oops" ? 0.92 * nonSpeakingMask : 0,
-      125,
-      22.4,
+      liveEmotion === "oops" ? 0.92 * openEmotionMask : 0,
+      240,
+      28,
       dt
     );
     const wBaseSmile = stepSpring1D(
       ms.smile,
-      liveEmotion === "neutral"
-        ? 0.22 * nonSpeakingMask
-        : isSensorPerked
-          ? 0.65 * nonSpeakingMask
-          : 0,
-      90,
-      19,
+      Math.max(
+        pauseClosedSmile,
+        (liveEmotion === "neutral"
+          ? 0.22
+          : isSensorPerked
+            ? 0.65
+            : 0) * openEmotionMask
+      ),
+      150,
+      22,
       dt
     );
 

@@ -107,18 +107,23 @@ export function DialogueStack({
     const tick = () => {
       if (cancelled) return;
 
-      let progress = 0;
-      if (playbackHandle.mode === "audio" && playbackHandle.duration > 0.1) {
-        // Lead hardware audio by ~3% so the word lands right as the phoneme hits your ear!
-        progress = Math.min(1, playbackHandle.getProgress() * 1.04);
-      } else {
-        progress = Math.min(1, (performance.now() - silentStart) / silentDurationMs);
-      }
-
-      // Binary/linear advance to character count matching current progress
       let nextCount = lastCount;
-      while (nextCount < len && charTimeline[nextCount] <= progress) {
-        nextCount++;
+      if (playbackHandle.getCharCount) {
+        // Exact Kokoro forced-aligned word/IPA timestamps (or speechSynthesis boundary)
+        nextCount = Math.max(
+          lastCount,
+          Math.min(len, playbackHandle.getCharCount(len))
+        );
+      } else {
+        let progress = 0;
+        if (playbackHandle.mode === "audio" && playbackHandle.duration > 0.1) {
+          progress = Math.min(1, playbackHandle.getProgress() * 1.02);
+        } else {
+          progress = Math.min(1, (performance.now() - silentStart) / silentDurationMs);
+        }
+        while (nextCount < len && charTimeline[nextCount] <= progress) {
+          nextCount++;
+        }
       }
 
       if (nextCount > lastCount) {

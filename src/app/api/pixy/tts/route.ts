@@ -158,10 +158,14 @@ export async function POST(request: NextRequest) {
     }
 
     const audioBuffer = await kokoroRes.arrayBuffer();
+    const alignHeader = kokoroRes.headers.get("x-pixy-align");
 
-    return new NextResponse(audioBuffer, {
-      headers: { "Content-Type": "audio/wav" },
-    });
+    const headers: Record<string, string> = { "Content-Type": "audio/wav" };
+    if (alignHeader) {
+      headers["X-Pixy-Align"] = alignHeader;
+    }
+
+    return new NextResponse(audioBuffer, { headers });
   } catch {
     return new NextResponse(null, { status: 204 });
   }

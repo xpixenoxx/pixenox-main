@@ -26,8 +26,17 @@ export interface SpeechPlaybackHandle {
   duration: number;
   /** Hardware-clock normalized playback progress 0..1 */
   getProgress: () => number;
+  /** Optional exact hardware-clocked character count aligned to spoken words */
+  getCharCount?: (rawLength: number) => number;
   /** Resolves when audio playback finishes */
   done: Promise<void>;
+}
+
+export type AlignedWordTuple = [number, number, number, string];
+
+export interface PixyAlignData {
+  d: number;
+  w: AlignedWordTuple[];
 }
 
 export interface UsePixyAudioOptions {
@@ -427,6 +436,185 @@ function buildDigraphPhonemeTimeline(text: string): PhonemeKeyframe[] {
   return frames;
 }
 
+/**
+ * Converts Kokoro's forced-aligned per-word IPA phonemizations into an exact
+ * real-time (seconds-indexed) 6-viseme keyframe timeline.
+ */
+function buildIpaPhonemeTimeline(words: AlignedWordTuple[]): PhonemeKeyframe[] {
+  const frames: PhonemeKeyframe[] = [];
+
+  for (let wIdx = 0; wIdx < words.length; wIdx++) {
+    const [wStart, wEnd, , rawIpa] = words[wIdx];
+    const wDur = Math.max(0.03, wEnd - wStart);
+    const ipa = rawIpa || "";
+
+    // Insert a clean closed-mouth rest anchor in any silence gap >= 35ms before this word
+    if (wIdx === 0 && wStart > 0.03) {
+      frames.push({ t: Math.max(0, wStart - 0.02), aa: 0, oh: 0, ee: 0, mbp: 0, fv: 0, th: 0 });
+    } else if (wIdx > 0) {
+      const prevEnd = words[wIdx - 1][1];
+      if (wStart - prevEnd >= 0.035) {
+        frames.push({ t: prevEnd + 0.015, aa: 0, oh: 0, ee: 0, mbp: 0, fv: 0, th: 0 });
+        frames.push({ t: wStart - 0.015, aa: 0, oh: 0, ee: 0, mbp: 0, fv: 0, th: 0 });
+      }
+    }
+
+    interface IpaUnit {
+      dur: number;
+      aa: number;
+      oh: number;
+      ee: number;
+      mbp: number;
+      fv: number;
+      th: number;
+    }
+
+    const units: IpaUnit[] = [];
+    const pushU = (dur: number, v: Partial<Omit<IpaUnit, "dur">>) => {
+      units.push({
+        dur,
+        aa: v.aa ?? 0,
+        oh: v.oh ?? 0,
+        ee: v.ee ?? 0,
+        mbp: v.mbp ?? 0,
+        fv: v.fv ?? 0,
+        th: v.th ?? 0,
+      });
+    };
+
+    let stressBoost = 1.0;
+    let i = 0;
+    while (i < ipa.length) {
+      const ch = ipa[i];
+      const two = ipa.slice(i, i + 2);
+
+      if (ch === "ˈ" || ch === "ˌ") {
+        stressBoost = 1.28;
+        i += 1;
+        continue;
+      }
+      if (ch === "ː") {
+        if (units.length > 0) units[units.length - 1].dur *= 1.45;
+        i += 1;
+        continue;
+      }
+      if (ch === " " || ch === "ᵻ") {
+        if (ch === "ᵻ") {
+          pushU(0.95 * stressBoost, { ee: 0.72, aa: 0.16 });
+          stressBoost = 1.0;
+        }
+        i += 1;
+        continue;
+      }
+
+      // 2-char IPA diphthongs & affricates
+      if (two === "aɪ") {
+        pushU(0.85 * stressBoost, { aa: 0.90 });
+        pushU(0.75 * stressBoost, { ee: 0.88 });
+        stressBoost = 1.0;
+        i += 2;
+        continue;
+      }
+      if (two === "aʊ") {
+        pushU(0.85 * stressBoost, { aa: 0.90 });
+        pushU(0.85 * stressBoost, { oh: 0.94 });
+        stressBoost = 1.0;
+        i += 2;
+        continue;
+      }
+      if (two === "eɪ") {
+        pushU(0.75 * stressBoost, { aa: 0.56, ee: 0.42 });
+        pushU(0.80 * stressBoost, { ee: 0.92 });
+        stressBoost = 1.0;
+        i += 2;
+        continue;
+      }
+      if (two === "oʊ") {
+        pushU(1.45 * stressBoost, { oh: 0.96 });
+        stressBoost = 1.0;
+        i += 2;
+        continue;
+      }
+      if (two === "ɔɪ") {
+        pushU(0.80 * stressBoost, { oh: 0.88 });
+        pushU(0.80 * stressBoost, { ee: 0.88 });
+        stressBoost = 1.0;
+        i += 2;
+        continue;
+      }
+      if (two === "tʃ" || two === "dʒ") {
+        pushU(0.90, { ee: 0.64, oh: 0.28 });
+        stressBoost = 1.0;
+        i += 2;
+        continue;
+      }
+
+      // Single IPA phonemes
+      if ("pbm".includes(ch)) {
+        pushU(0.95, { mbp: 1.0 });
+      } else if ("fv".includes(ch)) {
+        pushU(0.92, { fv: 0.98 });
+      } else if ("θðlntdɾ".includes(ch)) {
+        pushU(0.82, { th: 0.92, aa: 0.12 });
+      } else if ("szʃʒj".includes(ch)) {
+        pushU(0.85, { ee: 0.72 });
+      } else if ("ɹr".includes(ch)) {
+        pushU(0.80, { oh: 0.46, aa: 0.24 });
+      } else if ("w".includes(ch)) {
+        pushU(0.95, { oh: 0.95 });
+      } else if ("oɔɒuʊ".includes(ch)) {
+        pushU(1.25 * stressBoost, { oh: 0.95 });
+      } else if ("iɪ".includes(ch)) {
+        pushU(1.20 * stressBoost, { ee: 0.94 });
+      } else if ("eɛ".includes(ch)) {
+        pushU(1.18 * stressBoost, { ee: 0.68, aa: 0.36 });
+      } else if ("æɑɐa".includes(ch)) {
+        pushU(1.30 * stressBoost, { aa: 0.98 });
+      } else if ("ʌəɜɚɝ".includes(ch)) {
+        pushU(1.10 * stressBoost, { aa: 0.68, oh: 0.16 });
+      } else {
+        // k, g, ŋ, h, etc.
+        pushU(0.75, { aa: 0.34, ee: 0.16 });
+      }
+      stressBoost = 1.0;
+      i += 1;
+    }
+
+    if (units.length === 0) {
+      units.push({ dur: 1, aa: 0.5, oh: 0, ee: 0, mbp: 0, fv: 0, th: 0 });
+    }
+
+    const totalU = units.reduce((a, u) => a + u.dur, 0) || 1;
+    let acc = 0;
+    for (const u of units) {
+      const midSec = wStart + ((acc + u.dur * 0.5) / totalU) * wDur;
+      frames.push({
+        t: midSec,
+        aa: u.aa,
+        oh: u.oh,
+        ee: u.ee,
+        mbp: u.mbp,
+        fv: u.fv,
+        th: u.th,
+      });
+      acc += u.dur;
+    }
+  }
+
+  if (words.length > 0) {
+    frames.push({
+      t: words[words.length - 1][1] + 0.03,
+      aa: 0,
+      oh: 0,
+      ee: 0,
+      mbp: 0,
+      fv: 0,
+      th: 0,
+    });
+  }
+  return frames;
+}
+
 function sampleFloatTrack(arr: Float32Array, progress01: number): number {
   if (arr.length === 0) return 0;
   const idxFloat = Math.max(0, Math.min(arr.length - 1, progress01 * (arr.length - 1)));
@@ -504,34 +692,43 @@ export function usePixyAudio({
   const masterGainRef = useRef<GainNode | null>(null);
   const activeSourceRef = useRef<AudioBufferSourceNode | null>(null);
 
-  /** Active hardware-clocked acoustic + digraph phoneme lip-sync track */
+  /** Active hardware-clocked acoustic + IPA/digraph phoneme lip-sync track */
   const activeLipTrackRef = useRef<{
     startCtxTime: number;
+    outputLatencySec: number;
     duration: number;
     acoustic: AcousticAnalysis;
+    align: PixyAlignData | null;
+    secPhonemes: PhonemeKeyframe[] | null;
     phonemes: PhonemeKeyframe[];
   } | null>(null);
 
-  const prefetchCacheRef = useRef<Map<string, ArrayBuffer>>(new Map());
+  const prefetchCacheRef = useRef<
+    Map<string, { buf: ArrayBuffer; align: PixyAlignData | null }>
+  >(new Map());
   const decodedCacheRef = useRef<
     Map<
       string,
       {
         audioBuffer: AudioBuffer;
         acoustic: AcousticAnalysis;
+        align: PixyAlignData | null;
+        secPhonemes: PhonemeKeyframe[] | null;
         phonemes: PhonemeKeyframe[];
       }
     >
   >(new Map());
-  const inFlightMapRef = useRef<Map<string, Promise<ArrayBuffer | null>>>(new Map());
+  const inFlightMapRef = useRef<
+    Map<string, Promise<{ buf: ArrayBuffer; align: PixyAlignData | null } | null>>
+  >(new Map());
 
   interface TtsTask {
     clean: string;
     priority: boolean;
     gen: number;
     controller: AbortController;
-    resolve: (buf: ArrayBuffer | null) => void;
-    promise: Promise<ArrayBuffer | null>;
+    resolve: (res: { buf: ArrayBuffer; align: PixyAlignData | null } | null) => void;
+    promise: Promise<{ buf: ArrayBuffer; align: PixyAlignData | null } | null>;
   }
 
   const taskQueueRef = useRef<TtsTask[]>([]);
@@ -572,14 +769,23 @@ export function usePixyAudio({
   }, []);
 
   const prepareDecodedSpeech = useCallback(
-    async (ctx: AudioContext, rawBuf: ArrayBuffer, cleanText: string) => {
+    async (
+      ctx: AudioContext,
+      rawBuf: ArrayBuffer,
+      cleanText: string,
+      align: PixyAlignData | null
+    ) => {
       const cached = decodedCacheRef.current.get(cleanText);
       if (cached) return cached;
 
       const audioBuffer = await ctx.decodeAudioData(rawBuf.slice(0));
       const acoustic = analyzeSpeechAudio(audioBuffer, 120);
+      const secPhonemes =
+        align && align.w && align.w.length > 0
+          ? buildIpaPhonemeTimeline(align.w)
+          : null;
       const phonemes = buildDigraphPhonemeTimeline(cleanText);
-      const prepared = { audioBuffer, acoustic, phonemes };
+      const prepared = { audioBuffer, acoustic, align, secPhonemes, phonemes };
 
       if (decodedCacheRef.current.size >= 16) {
         const oldest = decodedCacheRef.current.keys().next().value;
@@ -628,18 +834,32 @@ export function usePixyAudio({
         const buf = await res.arrayBuffer();
         if (buf.byteLength < 100) return null;
 
+        let align: PixyAlignData | null = null;
+        const alignHdr = res.headers.get("X-Pixy-Align");
+        if (alignHdr) {
+          try {
+            const parsed = JSON.parse(alignHdr) as PixyAlignData;
+            if (parsed && Array.isArray(parsed.w)) {
+              align = parsed;
+            }
+          } catch {
+            align = null;
+          }
+        }
+
+        const entry = { buf, align };
         if (prefetchCacheRef.current.size >= 16) {
           const oldest = prefetchCacheRef.current.keys().next().value;
           if (oldest) prefetchCacheRef.current.delete(oldest);
         }
-        prefetchCacheRef.current.set(nextTask.clean, buf);
+        prefetchCacheRef.current.set(nextTask.clean, entry);
 
         // Pre-decode & pre-analyze immediately while previous line is still speaking!
         const ctx = audioCtxRef.current;
         if (ctx) {
-          void prepareDecodedSpeech(ctx, buf, nextTask.clean).catch(() => {});
+          void prepareDecodedSpeech(ctx, buf, nextTask.clean, align).catch(() => {});
         }
-        return buf;
+        return entry;
       })
       .catch(() => {
         clearTimeout(timeoutId);
@@ -704,7 +924,10 @@ export function usePixyAudio({
   }, []);
 
   const fetchTtsBuffer = useCallback(
-    (clean: string, priority = false): Promise<ArrayBuffer | null> => {
+    (
+      clean: string,
+      priority = false
+    ): Promise<{ buf: ArrayBuffer; align: PixyAlignData | null } | null> => {
       const cached = prefetchCacheRef.current.get(clean);
       if (cached) return Promise.resolve(cached);
 
@@ -727,10 +950,14 @@ export function usePixyAudio({
         return existingInFlight;
       }
 
-      let resolveFn!: (buf: ArrayBuffer | null) => void;
-      const promise = new Promise<ArrayBuffer | null>((resolve) => {
-        resolveFn = resolve;
-      });
+      let resolveFn!: (
+        res: { buf: ArrayBuffer; align: PixyAlignData | null } | null
+      ) => void;
+      const promise = new Promise<{ buf: ArrayBuffer; align: PixyAlignData | null } | null>(
+        (resolve) => {
+          resolveFn = resolve;
+        }
+      );
 
       const task: TtsTask = {
         clean,
@@ -760,7 +987,7 @@ export function usePixyAudio({
   const playDecodedBuffer = useCallback(
     async (
       ctx: AudioContext,
-      rawBuf: ArrayBuffer,
+      entry: { buf: ArrayBuffer; align: PixyAlignData | null },
       cleanText: string,
       expectedSession: number
     ): Promise<SpeechPlaybackHandle> => {
@@ -772,11 +999,8 @@ export function usePixyAudio({
       };
 
       try {
-        const { audioBuffer, acoustic, phonemes } = await prepareDecodedSpeech(
-          ctx,
-          rawBuf,
-          cleanText
-        );
+        const { audioBuffer, acoustic, align, secPhonemes, phonemes } =
+          await prepareDecodedSpeech(ctx, entry.buf, cleanText, entry.align);
         if (!soundEnabledRef.current || sessionCounterRef.current !== expectedSession) {
           return silentHandle;
         }
@@ -789,11 +1013,19 @@ export function usePixyAudio({
 
         const duration = Math.max(0.05, audioBuffer.duration);
         const startCtxTime = ctx.currentTime;
+        const audioCtxWithLat = ctx as AudioContext & { outputLatency?: number };
+        const outputLatencySec = Math.min(
+          0.18,
+          Math.max(0, audioCtxWithLat.outputLatency || ctx.baseLatency || 0)
+        );
 
         activeLipTrackRef.current = {
           startCtxTime,
+          outputLatencySec,
           duration,
           acoustic,
+          align,
+          secPhonemes,
           phonemes,
         };
         wakeVisemeLoopRef.current?.();
@@ -812,18 +1044,54 @@ export function usePixyAudio({
         source.start(0);
 
         const speechSpan = Math.max(0.08, acoustic.speechEndSec - acoustic.speechStartSec);
+        const alignedWords = align?.w ?? null;
         return {
           mode: "audio",
           duration,
           getProgress: () => {
             if (!isPlayingRealAudioRef.current) return 1;
-            const elapsed = ctx.currentTime - startCtxTime;
-            // Lock DialogueStack text cursor to the actual trimmed speech span too!
+            const elapsed = Math.max(
+              0,
+              ctx.currentTime - startCtxTime - outputLatencySec
+            );
             return Math.max(
               0,
               Math.min(1, (elapsed - acoustic.speechStartSec) / speechSpan)
             );
           },
+          getCharCount:
+            alignedWords && alignedWords.length > 0
+              ? (rawLength: number) => {
+                  if (!isPlayingRealAudioRef.current) return rawLength;
+                  const tAudio = Math.max(
+                    0,
+                    ctx.currentTime - startCtxTime - outputLatencySec + 0.02
+                  );
+                  if (tAudio < alignedWords[0][0]) return 0;
+                  const last = alignedWords[alignedWords.length - 1];
+                  if (tAudio >= last[1]) return rawLength;
+
+                  let prevCharEnd = 0;
+                  for (let i = 0; i < alignedWords.length; i++) {
+                    const [wStart, wEnd, charEnd] = alignedWords[i];
+                    if (tAudio < wStart) {
+                      return Math.min(rawLength, prevCharEnd);
+                    }
+                    if (tAudio <= wEnd) {
+                      const frac = Math.max(
+                        0,
+                        Math.min(1, (tAudio - wStart) / Math.max(0.025, wEnd - wStart))
+                      );
+                      return Math.min(
+                        rawLength,
+                        Math.round(prevCharEnd + (charEnd - prevCharEnd) * frac)
+                      );
+                    }
+                    prevCharEnd = charEnd;
+                  }
+                  return rawLength;
+                }
+              : undefined,
           done,
         };
       } catch {
@@ -879,12 +1147,12 @@ export function usePixyAudio({
         return silentHandle;
       }
 
-      const rawBuf = await fetchTtsBuffer(clean, true);
+      const ttsEntry = await fetchTtsBuffer(clean, true);
       if (!soundEnabledRef.current || sessionCounterRef.current !== mySession) {
         return silentHandle;
       }
 
-      if (!rawBuf) {
+      if (!ttsEntry) {
         // Fallback to native Web Speech API if Kokoro TTS is ever unreachable so Pixy is NEVER silent!
         if (typeof window !== "undefined" && "speechSynthesis" in window) {
           try {
@@ -901,10 +1169,22 @@ export function usePixyAudio({
 
             const estDur = Math.max(1.1, Math.min(5.0, clean.length * 0.055));
             const startMs = performance.now();
+            let boundaryCharIdx = -1;
+            let hasBoundaryEvents = false;
+
+            utter.onboundary = (ev: SpeechSynthesisEvent) => {
+              if (typeof ev.charIndex === "number") {
+                hasBoundaryEvents = true;
+                const wordEnd = clean.indexOf(" ", ev.charIndex);
+                boundaryCharIdx = wordEnd === -1 ? clean.length : wordEnd + 1;
+              }
+            };
+
             const done = new Promise<void>((resolve) => {
               const safetyTimer = setTimeout(resolve, estDur * 1000 + 1200);
               utter.onend = () => {
                 clearTimeout(safetyTimer);
+                boundaryCharIdx = clean.length;
                 resolve();
               };
               utter.onerror = () => {
@@ -919,6 +1199,13 @@ export function usePixyAudio({
               mode: "silent", // Lets DialogueStack drive pulseSyllable lip-sync cleanly!
               duration: estDur,
               getProgress: () => Math.min(1, (performance.now() - startMs) / (estDur * 1000)),
+              getCharCount: (rawLength: number) => {
+                if (hasBoundaryEvents && boundaryCharIdx >= 0) {
+                  return Math.min(rawLength, boundaryCharIdx);
+                }
+                const prog = Math.min(1, (performance.now() - startMs) / (estDur * 1000));
+                return Math.round(prog * rawLength);
+              },
               done,
             };
           } catch {
@@ -930,7 +1217,7 @@ export function usePixyAudio({
 
       blockedLineRef.current = null;
       setAudioUnlocked(true);
-      return playDecodedBuffer(ctx, rawBuf, clean, mySession);
+      return playDecodedBuffer(ctx, ttsEntry, clean, mySession);
     },
     [ensureAudioContext, fetchTtsBuffer, playDecodedBuffer, stopSpeech]
   );
@@ -953,14 +1240,14 @@ export function usePixyAudio({
               const pending = blockedLineRef.current;
               blockedLineRef.current = null;
               const sess = sessionCounterRef.current;
-              void fetchTtsBuffer(pending).then((buf) => {
+              void fetchTtsBuffer(pending).then((entry) => {
                 if (
-                  buf &&
+                  entry &&
                   soundEnabledRef.current &&
                   !isPlayingRealAudioRef.current &&
                   sessionCounterRef.current === sess
                 ) {
-                  void playDecodedBuffer(ctx, buf, pending, sess);
+                  void playDecodedBuffer(ctx, entry, pending, sess);
                 }
               });
             }
@@ -990,12 +1277,17 @@ export function usePixyAudio({
   }, [unlockAudio]);
 
   /**
-   * 60fps Hardware-Clocked Multi-Band Acoustic + Digraph Phoneme Lip-Sync Driver!
+   * 60fps+ Hardware-Clocked Multi-Band Acoustic + Real Kokoro IPA Lip-Sync Driver!
    */
   useEffect(() => {
     let raf = 0;
+    let lastTickMs = performance.now();
 
     const tick = () => {
+      const nowMs = performance.now();
+      const dt = Math.min(0.05, Math.max(0.004, (nowMs - lastTickMs) / 1000));
+      lastTickMs = nowMs;
+
       let tEnergy = 0;
       let tAa = 0;
       let tOh = 0;
@@ -1013,7 +1305,10 @@ export function usePixyAudio({
         ctx &&
         soundEnabledRef.current
       ) {
-        const elapsed = ctx.currentTime - track.startCtxTime;
+        const elapsed = Math.max(
+          0,
+          ctx.currentTime - track.startCtxTime - track.outputLatencySec
+        );
         const rawProgress = Math.max(0, Math.min(1, elapsed / track.duration));
         const ac = track.acoustic;
         const speechSpan = Math.max(0.08, ac.speechEndSec - ac.speechStartSec);
@@ -1031,16 +1326,19 @@ export function usePixyAudio({
           const zcr = sampleFloatTrack(ac.zcr, rawProgress);
           const lowRatio = sampleFloatTrack(ac.lowRatio, rawProgress);
           const valley = sampleFloatTrack(ac.valleyDip, rawProgress);
-          const ph = samplePhoneme(track.phonemes, speechProgress);
+
+          const hasExactIpa = Boolean(track.secPhonemes && track.secPhonemes.length > 0);
+          const ph = hasExactIpa
+            ? samplePhoneme(track.secPhonemes!, elapsed)
+            : samplePhoneme(track.phonemes, speechProgress);
 
           tEnergy = pcmAmp;
 
           // 1) Crisp Bilabial Lip Press (M / B / P): seals mouth cleanly on consonant dips!
-          if (ph.mbp > 0.28) {
-            tMbp = Math.min(1, ph.mbp * (0.85 + valley * 0.45) * (1.15 - pcmAmp * 0.35));
-          } else if (valley > 0.62 && zcr < 0.22 && ph.fv < 0.2 && ph.th < 0.2) {
-            // Real acoustic bilabial/stop closure between loud syllables!
-            tMbp = Math.min(0.75, (valley - 0.45) * 1.3);
+          if (ph.mbp > 0.25) {
+            tMbp = Math.min(1, ph.mbp * (0.9 + valley * 0.4) * (1.15 - pcmAmp * 0.35));
+          } else if (valley > 0.68 && zcr < 0.22 && ph.fv < 0.2 && ph.th < 0.2) {
+            tMbp = Math.min(0.70, (valley - 0.5) * 1.25);
           }
 
           // 2) Crisp Labiodental Tuck (F / V)
@@ -1049,47 +1347,63 @@ export function usePixyAudio({
           }
 
           // 3) Tongue-Tip Alveolar/Dental Flick (L / N / T / D / Th)
-          if (ph.th > 0.25 && tMbp < 0.35 && tFv < 0.35 && (pcmAmp > 0.03 || zcr > 0.25)) {
+          if (ph.th > 0.25 && tMbp < 0.35 && tFv < 0.35 && (pcmAmp > 0.025 || zcr > 0.24)) {
             tTh = Math.min(1, ph.th * (0.55 + pcmAmp * 0.65));
           }
 
-          // 4) Real Acoustic Formant + Digraph Co-Articulated Vowels!
-          if (pcmAmp > 0.032 || (zcr > 0.36 && ph.ee > 0.3)) {
-            // Syllable aperture modulates naturally with real loudness & dips at real consonant valleys!
+          // 4) Real Acoustic Amplitude + Exact IPA Vowel Articulation!
+          if (pcmAmp > 0.026 || (zcr > 0.35 && ph.ee > 0.28)) {
             const jawEnv =
-              Math.min(1, Math.pow(pcmAmp, 0.74) * 1.26) * (1 - valley * 0.68);
+              Math.min(1, Math.pow(pcmAmp, 0.72) * 1.28) * (1 - valley * 0.65);
 
-            // Acoustic formant cues from real 24kHz voice spectrum:
-            const acOh =
-              pcmAmp > 0.06 && zcr < 0.32
-                ? Math.max(0, Math.min(0.9, (lowRatio - 0.56) * 2.5))
-                : 0;
-            const acEe =
-              pcmAmp > 0.04 || zcr > 0.35
-                ? Math.max(0, Math.min(0.9, (0.53 - lowRatio) * 1.9 + zcr * 0.42))
-                : 0;
-            const acAa =
-              pcmAmp > 0.08 && zcr < 0.38
-                ? Math.max(0, Math.min(1.0, pcmAmp * 1.05 - acOh * 0.45 - acEe * 0.35))
-                : 0;
+            if (hasExactIpa) {
+              // Exact Kokoro IPA drives mouth shape; real PCM envelope drives opening aperture!
+              const vowelSum = ph.aa + ph.oh + ph.ee;
+              const fallbackVoicedAa =
+                vowelSum < 0.22 && tMbp < 0.28 && tFv < 0.28 ? Math.min(0.75, pcmAmp * 0.9) : 0;
 
-            const rawOh = ph.oh * 0.68 + acOh * 0.42;
-            const rawEe = ph.ee * 0.65 + acEe * 0.42;
-            // Guarantee every loud voiced vowel visibly opens the mouth even if text slightly leads/lags!
-            const vowelSum = ph.aa + ph.oh + ph.ee;
-            const fallbackVoicedAa = vowelSum < 0.35 && tMbp < 0.3 && tFv < 0.3 ? acAa * 0.85 : 0;
-            const rawAa = Math.max(ph.aa * 0.72 + acAa * 0.38, fallbackVoicedAa);
+              tOh = Math.min(1, ph.oh * (0.28 + jawEnv * 0.88));
+              tEe = Math.min(1, ph.ee * (0.26 + jawEnv * 0.84) * (1 - tOh * 0.48));
+              tAa = Math.min(
+                1,
+                Math.max(ph.aa, fallbackVoicedAa) *
+                  jawEnv *
+                  (1 - tOh * 0.42) *
+                  (1 - tEe * 0.28)
+              );
+            } else {
+              // Fallback heuristic formant + digraph blend when X-Pixy-Align is unavailable
+              const acOh =
+                pcmAmp > 0.08 && zcr < 0.28
+                  ? Math.max(0, Math.min(0.75, (lowRatio - 0.62) * 2.4))
+                  : 0;
+              const acEe =
+                pcmAmp > 0.04 || zcr > 0.35
+                  ? Math.max(0, Math.min(0.85, (0.52 - lowRatio) * 1.8 + zcr * 0.42))
+                  : 0;
+              const acAa =
+                pcmAmp > 0.08 && zcr < 0.38
+                  ? Math.max(0, Math.min(1.0, pcmAmp * 1.05 - acOh * 0.45 - acEe * 0.35))
+                  : 0;
 
-            // Prevent simultaneous AA + OH + EE muddiness by sharpened winner-bias!
-            tOh = Math.min(1, rawOh * (0.35 + jawEnv * 0.85));
-            tEe = Math.min(1, rawEe * (0.30 + jawEnv * 0.82) * (1 - tOh * 0.55));
-            tAa = Math.min(1, rawAa * jawEnv * (1 - tOh * 0.48) * (1 - tEe * 0.32));
+              const rawOh = ph.oh * 0.78 + acOh * 0.28;
+              const rawEe = ph.ee * 0.74 + acEe * 0.32;
+              const vowelSum = ph.aa + ph.oh + ph.ee;
+              const fallbackVoicedAa =
+                vowelSum < 0.35 && tMbp < 0.3 && tFv < 0.3 ? acAa * 0.85 : 0;
+              const rawAa = Math.max(ph.aa * 0.78 + acAa * 0.32, fallbackVoicedAa);
+
+              tOh = Math.min(1, rawOh * (0.35 + jawEnv * 0.85));
+              tEe = Math.min(1, rawEe * (0.30 + jawEnv * 0.82) * (1 - tOh * 0.55));
+              tAa = Math.min(1, rawAa * jawEnv * (1 - tOh * 0.48) * (1 - tEe * 0.32));
+            }
 
             // Suppress open vowels cleanly during M/B/P lip-seal or F/V lower-lip tuck!
-            const sealSuppress = Math.pow(Math.max(0, 1 - tMbp * 1.15), 2) * (1 - tFv * 0.82);
+            const sealSuppress =
+              Math.pow(Math.max(0, 1 - tMbp * 1.25), 2) * (1 - tFv * 0.85);
             tAa *= sealSuppress;
             tOh *= sealSuppress;
-            tEe *= sealSuppress * (1 - tFv * 0.5);
+            tEe *= sealSuppress * (1 - tFv * 0.55);
             tTh *= Math.max(0, 1 - tMbp) * Math.max(0, 1 - tFv);
           }
         }
@@ -1102,31 +1416,32 @@ export function usePixyAudio({
         tMbp = sv.mbp;
         tFv = sv.fv;
         tTh = sv.th;
-        sv.energy *= 0.82;
-        sv.aa *= 0.76;
-        sv.oh *= 0.76;
-        sv.ee *= 0.76;
-        sv.mbp *= 0.72;
-        sv.fv *= 0.74;
-        sv.th *= 0.74;
+        const decay = Math.exp(-12 * dt);
+        sv.energy *= Math.exp(-9 * dt);
+        sv.aa *= decay;
+        sv.oh *= decay;
+        sv.ee *= decay;
+        sv.mbp *= Math.exp(-15 * dt);
+        sv.fv *= decay;
+        sv.th *= decay;
       }
 
       const cur = visemeRef.current;
-      const smooth = (prev: number, next: number, up: number, down: number) => {
-        const k = next > prev ? up : down;
+      // Frame-rate independent exponential smoothing (identical snap on 60Hz, 120Hz, 144Hz!)
+      const smoothDt = (prev: number, next: number, upRate: number, downRate: number) => {
+        const rate = next > prev ? upRate : downRate;
+        const k = 1 - Math.exp(-rate * dt);
         const v = prev + (next - prev) * k;
         return v < 0.003 ? 0 : v;
       };
 
-      // Snappy consonant attack (0.80) so M/B/P, F/V, and tongue flicks NEVER blur out,
-      // paired with organic elastic jaw/lip release!
-      cur.energy = smooth(cur.energy, tEnergy, 0.42, 0.24);
-      cur.aa = smooth(cur.aa, tAa, 0.64, 0.42);
-      cur.oh = smooth(cur.oh, tOh, 0.60, 0.38);
-      cur.ee = smooth(cur.ee, tEe, 0.62, 0.40);
-      cur.mbp = smooth(cur.mbp, tMbp, 0.82, 0.50);
-      cur.fv = smooth(cur.fv, tFv, 0.78, 0.46);
-      cur.th = smooth(cur.th, tTh, 0.74, 0.44);
+      cur.energy = smoothDt(cur.energy, tEnergy, 28, 16);
+      cur.aa = smoothDt(cur.aa, tAa, 48, 28);
+      cur.oh = smoothDt(cur.oh, tOh, 44, 26);
+      cur.ee = smoothDt(cur.ee, tEe, 46, 26);
+      cur.mbp = smoothDt(cur.mbp, tMbp, 72, 36);
+      cur.fv = smoothDt(cur.fv, tFv, 66, 34);
+      cur.th = smoothDt(cur.th, tTh, 60, 32);
 
       energyRef.current = cur.energy;
 
@@ -1364,10 +1679,12 @@ export function usePixyAudio({
       const clean = stripUnspokenChars(rawText);
       if (!clean) return;
       if (prefetchCacheRef.current.has(clean)) {
-        const cachedBuf = prefetchCacheRef.current.get(clean);
+        const cachedEntry = prefetchCacheRef.current.get(clean);
         const ctx = audioCtxRef.current;
-        if (cachedBuf && ctx && !decodedCacheRef.current.has(clean)) {
-          void prepareDecodedSpeech(ctx, cachedBuf, clean).catch(() => {});
+        if (cachedEntry && ctx && !decodedCacheRef.current.has(clean)) {
+          void prepareDecodedSpeech(ctx, cachedEntry.buf, clean, cachedEntry.align).catch(
+            () => {}
+          );
         }
         return;
       }
@@ -1407,14 +1724,14 @@ export function usePixyAudio({
               const pending = blockedLineRef.current;
               blockedLineRef.current = null;
               const sess = sessionCounterRef.current;
-              void fetchTtsBuffer(pending).then((buf) => {
+              void fetchTtsBuffer(pending).then((entry) => {
                 if (
-                  buf &&
+                  entry &&
                   soundEnabledRef.current &&
                   !isPlayingRealAudioRef.current &&
                   sessionCounterRef.current === sess
                 ) {
-                  void playDecodedBuffer(ctx, buf, pending, sess);
+                  void playDecodedBuffer(ctx, entry, pending, sess);
                 }
               });
             }
