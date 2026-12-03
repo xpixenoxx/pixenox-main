@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createPublicSupabaseClient, getCanonicalSiteUrl } from '@/lib/supabase/public';
+import { getCapabilityDossier } from '@/lib/seo/capability-dossiers';
 import type { EngineeringCardPage } from '@/lib/types/database';
 import CardDetailClient from './CardDetailClient';
 
@@ -263,6 +265,19 @@ export default async function EngineeringCardDetailPage({ params }: PageProps) {
     url: `${baseUrl}/engineering/${slug}/${cardSlug}`,
   };
 
+  const dossier = getCapabilityDossier(slug, cardSlug);
+  const faqJsonLd = dossier
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: dossier.faqs.map((f) => ({
+          '@type': 'Question',
+          name: f.q,
+          acceptedAnswer: { '@type': 'Answer', text: f.a },
+        })),
+      }
+    : null;
+
   return (
     <>
       <script
@@ -273,7 +288,137 @@ export default async function EngineeringCardDetailPage({ params }: PageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(serviceJsonLd) }}
       />
+      {faqJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+        />
+      )}
       <CardDetailClient slug={slug} cardSlug={cardSlug} page={pageData} blogs={blogs} />
+
+      {dossier && (
+        <section
+          aria-label="Engineering Architecture Specification"
+          style={{
+            background: '#050509',
+            color: '#ffffff',
+            padding: '64px 24px 96px',
+            borderTop: '1px solid rgba(255,255,255,0.08)',
+          }}
+        >
+          <div style={{ maxWidth: '1080px', margin: '0 auto', display: 'grid', gap: '36px' }}>
+            <header style={{ display: 'grid', gap: '12px' }}>
+              <span style={{ fontSize: '0.74rem', letterSpacing: '0.16em', textTransform: 'uppercase', color: '#c4b5fd', fontWeight: 700 }}>
+                {dossier.eyebrow}
+              </span>
+              <h2 style={{ margin: 0, fontSize: 'clamp(1.6rem, 3vw, 2.25rem)', fontWeight: 700, lineHeight: 1.2 }}>
+                {dossier.heading}
+              </h2>
+              <p style={{ margin: 0, fontSize: '1.02rem', lineHeight: 1.7, color: 'rgba(255,255,255,0.8)', maxWidth: '880px' }}>
+                {dossier.executiveSummary}
+              </p>
+            </header>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '18px' }}>
+              {dossier.architectureLayers.map((layer) => (
+                <article
+                  key={layer.title}
+                  style={{
+                    padding: '22px',
+                    borderRadius: '16px',
+                    background: 'rgba(255,255,255,0.025)',
+                    border: '1px solid rgba(255,255,255,0.09)',
+                    display: 'grid',
+                    gap: '10px',
+                    alignContent: 'start',
+                  }}
+                >
+                  <h3 style={{ margin: 0, fontSize: '1.06rem', fontWeight: 700, color: '#c4b5fd' }}>{layer.title}</h3>
+                  <p style={{ margin: 0, fontSize: '0.92rem', lineHeight: 1.65, color: 'rgba(255,255,255,0.78)' }}>{layer.detail}</p>
+                </article>
+              ))}
+            </div>
+
+            <div style={{ display: 'grid', gap: '14px' }}>
+              <h3 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 700 }}>Production Failure Modes &amp; Engineering Guardrails</h3>
+              <div style={{ overflowX: 'auto', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.02)' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem', textAlign: 'left', minWidth: '680px' }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.03)', color: '#c4b5fd' }}>
+                      <th style={{ padding: '12px 14px' }}>Production Symptom</th>
+                      <th style={{ padding: '12px 14px' }}>Architectural Root Cause</th>
+                      <th style={{ padding: '12px 14px' }}>Pixenox Engineering Fix</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dossier.failureModes.map((fm) => (
+                      <tr key={fm.symptom} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                        <td style={{ padding: '12px 14px', fontWeight: 600, color: '#ffffff' }}>{fm.symptom}</td>
+                        <td style={{ padding: '12px 14px', color: 'rgba(255,255,255,0.72)' }}>{fm.rootCause}</td>
+                        <td style={{ padding: '12px 14px', color: '#d8b4fe' }}>{fm.engineeringFix}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
+              {dossier.metrics.map((m) => (
+                <div
+                  key={m.label}
+                  style={{
+                    padding: '18px 20px',
+                    borderRadius: '14px',
+                    background: 'rgba(168,85,247,0.06)',
+                    border: '1px solid rgba(196,181,253,0.2)',
+                    display: 'grid',
+                    gap: '6px',
+                  }}
+                >
+                  <span style={{ fontSize: '0.74rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: '#c4b5fd', fontWeight: 700 }}>
+                    {m.label}
+                  </span>
+                  <strong style={{ fontSize: '1.08rem', color: '#ffffff' }}>{m.target}</strong>
+                  <span style={{ fontSize: '0.86rem', color: 'rgba(255,255,255,0.72)', lineHeight: 1.55 }}>{m.rationale}</span>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: 'grid', gap: '12px' }}>
+              <h3 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 700 }}>Technical Frequently Asked Questions</h3>
+              <div style={{ display: 'grid', gap: '10px' }}>
+                {dossier.faqs.map((f) => (
+                  <details
+                    key={f.q}
+                    style={{
+                      padding: '16px 18px',
+                      borderRadius: '12px',
+                      background: 'rgba(255,255,255,0.025)',
+                      border: '1px solid rgba(255,255,255,0.09)',
+                    }}
+                  >
+                    <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: '0.98rem', color: '#ffffff' }}>
+                      {f.q}
+                    </summary>
+                    <p style={{ margin: '10px 0 0', lineHeight: 1.65, color: 'rgba(255,255,255,0.76)', fontSize: '0.93rem' }}>
+                      {f.a}
+                    </p>
+                  </details>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', fontSize: '0.9rem', paddingTop: '6px' }}>
+              {dossier.relatedLinks.map((lnk) => (
+                <Link key={lnk.href} href={lnk.href} style={{ color: '#c4b5fd', textDecoration: 'underline' }}>
+                  {lnk.label}
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
     </>
   );
 }

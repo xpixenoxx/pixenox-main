@@ -577,6 +577,103 @@ export default async function BlogDetailPage({ params }: Props) {
             ))}
           </div>
 
+          {/* Canonical Topic-Cluster & Commercial Cross-Links (Anti-Cannibalization + PageRank Routing) */}
+          {(() => {
+            const clusterLinks: Array<{ href: string; label: string; badge: string }> = [];
+            if (slug === 'the-hidden-cost-of-integration-why-enterprise-systems-become-increasingly-connec') {
+              clusterLinks.push(
+                {
+                  href: '/blog/enterprise-integration-hidden-maintenance-costs-guide',
+                  label: 'Deep-Dive Flagship Guide: Enterprise Integration Hidden Maintenance Costs (2026)',
+                  badge: 'Canonical Deep Dive',
+                },
+                {
+                  href: '/engineering/enterprise-intelligence-engineering/data-platform-engineering',
+                  label: 'Enterprise Data Platform & CDC Pipeline Engineering',
+                  badge: 'Architecture',
+                }
+              );
+            } else if (slug === 'engineering-production-grade-ai-systems-architecture-lessons-from-real-world-dep') {
+              clusterLinks.push(
+                {
+                  href: '/blog/how-to-govern-ai-models-inside-engineering-organizations',
+                  label: 'Deep-Dive Flagship Guide: How to Govern AI Models Inside Engineering Organizations',
+                  badge: 'Canonical Deep Dive',
+                },
+                {
+                  href: '/engineering/ai-systems/autonomous-ai',
+                  label: 'Autonomous AI Agents & Multi-Agent Governance Architecture',
+                  badge: 'Architecture',
+                }
+              );
+            } else if (/seo|geo|aeo|perplexity|citation|llms|visibility|structured-data|knowledge-graph/i.test(slug)) {
+              clusterLinks.push(
+                {
+                  href: '/compare/ai-visibility-platforms',
+                  label: 'AI Visibility Platforms Compared (2026): GEO & AEO Software Buyer Guide',
+                  badge: 'Buyer Guide',
+                },
+                {
+                  href: '/tools/ai-visibility-checker',
+                  label: 'Free 20-Signal AI Visibility & GEO Readiness Checker',
+                  badge: 'Live Diagnostic',
+                },
+                {
+                  href: '/research/ai-visibility-benchmark-2026',
+                  label: '2026 50-Domain Empirical AI Visibility Benchmark Study',
+                  badge: 'Original Research',
+                },
+                {
+                  href: '/engineering/ai-visibility/geo-and-answer-engine-optimization',
+                  label: 'GEO & Answer Engine Optimization Engineering',
+                  badge: 'Capability',
+                }
+              );
+            }
+
+            if (clusterLinks.length === 0) return null;
+
+            return (
+              <nav
+                aria-label="Canonical Topic Cluster Resources"
+                style={{
+                  margin: '36px 0 0',
+                  padding: '22px 26px',
+                  borderRadius: '16px',
+                  background: 'rgba(255,255,255,0.025)',
+                  border: '1px solid rgba(196,181,253,0.22)',
+                  display: 'grid',
+                  gap: '12px',
+                }}
+              >
+                <div style={{ fontSize: '0.72rem', letterSpacing: '0.14em', textTransform: 'uppercase', color: '#c4b5fd', fontWeight: 700 }}>
+                  Recommended Deep Dives &amp; Diagnostics
+                </div>
+                <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: '10px' }}>
+                  {clusterLinks.map((item) => (
+                    <li key={item.href} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
+                      <span
+                        style={{
+                          fontSize: '0.7rem',
+                          padding: '3px 8px',
+                          borderRadius: '999px',
+                          background: 'rgba(168,85,247,0.16)',
+                          color: '#d8b4fe',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {item.badge}
+                      </span>
+                      <Link href={item.href} style={{ color: '#ffffff', textDecoration: 'underline', fontSize: '0.94rem', fontWeight: 500 }}>
+                        {item.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            );
+          })()}
+
           {/* Contextual Commercial Pillar Bridge CTA (Hub-and-Spoke Architecture) */}
           <aside
             aria-label="Related Pixenox Engineering Capability"

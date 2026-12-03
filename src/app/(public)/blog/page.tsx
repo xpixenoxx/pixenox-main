@@ -43,6 +43,7 @@ export async function generateMetadata({
   return {
     title,
     description,
+    robots: isPaginated ? { index: false, follow: true } : { index: true, follow: true },
     alternates: { canonical },
     openGraph: {
       title: `${title} | Pixenox`,
@@ -221,6 +222,67 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
         <p className="blog-pagination__info">
           {posts.length > 0 ? `Page ${safePage} of ${totalPages} — ${posts.length} articles` : ''}
         </p>
+
+        {safePage === 1 && posts.length > POSTS_PER_PAGE && (
+          <section
+            aria-label="Complete Engineering Research Index"
+            style={{
+              marginTop: '64px',
+              padding: '32px',
+              borderRadius: '18px',
+              background: 'rgba(255,255,255,0.02)',
+              border: '1px solid rgba(255,255,255,0.08)',
+              display: 'grid',
+              gap: '20px',
+            }}
+          >
+            <div style={{ display: 'grid', gap: '6px' }}>
+              <span style={{ fontSize: '0.72rem', letterSpacing: '0.16em', textTransform: 'uppercase', color: '#c4b5fd', fontWeight: 700 }}>
+                Complete Research Directory • {posts.length} Engineering Guides
+              </span>
+              <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 700, color: '#ffffff' }}>
+                All Published Articles by Topic Pillar
+              </h2>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px' }}>
+              {[
+                {
+                  label: 'AI Visibility, GEO & AEO',
+                  items: posts.filter((p) => /seo|geo|aeo|perplexity|citation|llms|visibility|structured-data|knowledge-graph/i.test(`${p.slug} ${p.category || ''} ${p.title}`)),
+                },
+                {
+                  label: 'Production AI Systems & Governance',
+                  items: posts.filter((p) => /ai-|llm|model|agent|govern|autonomous|decision-intelligence|open-weights/i.test(`${p.slug} ${p.category || ''} ${p.title}`) && !/seo|geo|aeo|perplexity|citation|llms|visibility/i.test(`${p.slug} ${p.category || ''} ${p.title}`)),
+                },
+                {
+                  label: 'Enterprise Architecture, Cloud & Platforms',
+                  items: posts.filter((p) => !/seo|geo|aeo|perplexity|citation|llms|visibility|structured-data|knowledge-graph|ai-|llm|model|agent|govern|autonomous|decision-intelligence|open-weights/i.test(`${p.slug} ${p.category || ''} ${p.title}`)),
+                },
+              ]
+                .filter((group) => group.items.length > 0)
+                .map((group) => (
+                  <div key={group.label} style={{ display: 'grid', gap: '10px', alignContent: 'start' }}>
+                    <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 700, color: '#c4b5fd' }}>
+                      {group.label} ({group.items.length})
+                    </h3>
+                    <ul style={{ margin: 0, paddingLeft: '18px', display: 'grid', gap: '8px', fontSize: '0.88rem', lineHeight: 1.45 }}>
+                      {group.items.map((item) => (
+                        <li key={item.id} style={{ color: 'rgba(255,255,255,0.45)' }}>
+                          <Link
+                            href={`/blog/${item.slug}`}
+                            style={{ color: 'rgba(255,255,255,0.82)', textDecoration: 'none' }}
+                          >
+                            {item.title}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

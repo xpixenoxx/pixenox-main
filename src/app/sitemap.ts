@@ -5,8 +5,15 @@ export const revalidate = 3600;
 
 type SitemapEntry = MetadataRoute.Sitemap[number];
 
-const STATIC_CONTENT_DATE = new Date('2026-11-24T00:00:00.000Z');
+const STATIC_CONTENT_DATE = new Date('2026-12-03T00:00:00.000Z');
+const BLOG_EXPANSION_FLOOR = new Date('2026-11-24T00:00:00.000Z');
 const LEGAL_CONTENT_DATE = new Date('2026-11-24T00:00:00.000Z');
+
+function maxDate(...dates: Array<Date | undefined>): Date {
+  const valid = dates.filter((d): d is Date => Boolean(d));
+  if (valid.length === 0) return STATIC_CONTENT_DATE;
+  return new Date(Math.max(...valid.map((d) => d.getTime())));
+}
 
 function toSafeDate(value?: string | null): Date | undefined {
   if (!value) return undefined;
@@ -198,9 +205,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (isValidSlug(row.service_slug) && isValidSlug(row.card_slug) && activeServiceSlugs.has(row.service_slug)) {
       capabilityPages.push({
         url: `${baseUrl}/engineering/${row.service_slug}/${row.card_slug}`,
-        lastModified: toSafeDate(row.updated_at) ?? STATIC_CONTENT_DATE,
+        lastModified: maxDate(toSafeDate(row.updated_at), STATIC_CONTENT_DATE),
         changeFrequency: 'monthly',
-        priority: 0.8,
+        priority: 0.85,
       });
     }
   }
@@ -211,9 +218,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       if (cardSlug) {
         capabilityPages.push({
           url: `${baseUrl}/engineering/${service.page_slug}/${cardSlug}`,
-          lastModified: toSafeDate(service.updated_at) ?? STATIC_CONTENT_DATE,
+          lastModified: maxDate(toSafeDate(service.updated_at), STATIC_CONTENT_DATE),
           changeFrequency: 'monthly',
-          priority: 0.8,
+          priority: 0.85,
         });
       }
     }
@@ -232,7 +239,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .filter((post) => isValidSlug(post.slug))
     .map((post): SitemapEntry => ({
       url: `${baseUrl}/blog/${post.slug}`,
-      lastModified: toSafeDate(post.created_at) ?? toSafeDate(post.date) ?? STATIC_CONTENT_DATE,
+      lastModified: maxDate(toSafeDate(post.created_at), toSafeDate(post.date), BLOG_EXPANSION_FLOOR),
       changeFrequency: 'monthly',
       priority: 0.8,
     }));
