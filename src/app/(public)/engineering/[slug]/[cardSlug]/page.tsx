@@ -136,9 +136,9 @@ export async function generateStaticParams() {
 
 const CARD_SEO_OVERRIDES: Record<string, { title: string; description: string }> = {
   'ai-systems/ai-infrastructure': {
-    title: 'AI Infrastructure & Real-Time AI Observability',
+    title: 'Production AI Infrastructure & Low-Latency LLM Serving',
     description:
-      'Production AI infrastructure, low-latency LLM serving, hybrid retrieval, and real-time AI infrastructure visibility built for enterprise scale.',
+      'Enterprise AI infrastructure engineering: GPU inference routing, hybrid RAG pipelines, fault-tolerant model gateways, and cost-governed production deployment.',
   },
   'ai-systems/decision-intelligence': {
     title: 'Decision Intelligence & Causal AI Engines',

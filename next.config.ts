@@ -35,6 +35,7 @@ const nextConfig: NextConfig = {
   // Enable experimental optimizations
   experimental: {
     optimizeCss: true,
+    cpus: 2,
   },
 
   async redirects() {
@@ -289,7 +290,25 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      // Cache llms.txt files for AI crawlers
+      // Serve llms.txt & llms-full.txt as spec-compliant Markdown with Content-Signal for AI crawlers
+      {
+        source: '/(llms|llms-full).txt',
+        headers: [
+          {
+            key: 'Content-Type',
+            value: 'text/markdown; charset=utf-8',
+          },
+          {
+            key: 'Content-Signal',
+            value: 'search=yes, ai-input=yes, ai-train=yes',
+          },
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=86400, stale-while-revalidate=3600',
+          },
+        ],
+      },
+      // Cache other .txt files (robots.txt, security.txt, IndexNow key)
       {
         source: '/:path*.(txt)',
         headers: [

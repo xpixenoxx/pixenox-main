@@ -1,11 +1,12 @@
 import type { MetadataRoute } from 'next';
 import { createPublicSupabaseClient, getCanonicalSiteUrl } from '@/lib/supabase/public';
+import { FLAGSHIP_BLOG_POSTS } from '@/lib/seo/flagship-blogs';
 
 export const revalidate = 3600;
 
 type SitemapEntry = MetadataRoute.Sitemap[number];
 
-const STATIC_CONTENT_DATE = new Date('2026-12-03T00:00:00.000Z');
+const STATIC_CONTENT_DATE = new Date('2026-12-20T00:00:00.000Z');
 const BLOG_EXPANSION_FLOOR = new Date('2026-11-24T00:00:00.000Z');
 const LEGAL_CONTENT_DATE = new Date('2026-11-24T00:00:00.000Z');
 
@@ -235,14 +236,26 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.75,
     }));
 
-  const blogPages: MetadataRoute.Sitemap = ((postsRes.data ?? []) as { slug: string; created_at?: string | null; date?: string | null }[])
-    .filter((post) => isValidSlug(post.slug))
-    .map((post): SitemapEntry => ({
+  const flagshipBlogPages: MetadataRoute.Sitemap = FLAGSHIP_BLOG_POSTS.filter((p) => p.is_visible).map(
+    (post): SitemapEntry => ({
       url: `${baseUrl}/blog/${post.slug}`,
-      lastModified: maxDate(toSafeDate(post.created_at), toSafeDate(post.date), BLOG_EXPANSION_FLOOR),
-      changeFrequency: 'monthly',
-      priority: 0.8,
-    }));
+      lastModified: toSafeDate(post.created_at) ?? STATIC_CONTENT_DATE,
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    })
+  );
+
+  const blogPages: MetadataRoute.Sitemap = [
+    ...flagshipBlogPages,
+    ...((postsRes.data ?? []) as { slug: string; created_at?: string | null; date?: string | null }[])
+      .filter((post) => isValidSlug(post.slug))
+      .map((post): SitemapEntry => ({
+        url: `${baseUrl}/blog/${post.slug}`,
+        lastModified: maxDate(toSafeDate(post.created_at), toSafeDate(post.date), BLOG_EXPANSION_FLOOR),
+        changeFrequency: 'monthly',
+        priority: 0.8,
+      })),
+  ];
 
   const careerPages: MetadataRoute.Sitemap = ((careersRes.data ?? []) as { id: string; created_at?: string | null }[])
     .filter((role) => Boolean(role?.id))

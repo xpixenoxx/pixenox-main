@@ -22,6 +22,7 @@ export const CORE_INDEXNOW_URLS = [
   `${CANONICAL_BASE}/glossary`,
   `${CANONICAL_BASE}/work`,
   `${CANONICAL_BASE}/blog`,
+  `${CANONICAL_BASE}/blog/query-fan-out-and-geo-architecture-2026-engineering-blueprint`,
   `${CANONICAL_BASE}/blog/technical-seo-for-ai-search-building-websites-ai-can-understand`,
   `${CANONICAL_BASE}/blog/ai-visibility-why-traditional-seo-isnt-enough-for-ai-search`,
   `${CANONICAL_BASE}/blog/enterprise-business-intelligence-systems-after-the-dashboard-era`,

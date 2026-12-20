@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createPublicSupabaseClient, getCanonicalSiteUrl } from '@/lib/supabase/public';
 import { sortBlogPostsByDate } from '@/lib/blog-utils';
 import { GLOSSARY_TERMS } from '@/lib/seo/glossary-terms';
+import { FLAGSHIP_BLOG_POSTS, getFlagshipBlogBySlug } from '@/lib/seo/flagship-blogs';
+import { getCapabilityDossier } from '@/lib/seo/capability-dossiers';
 import {
   BENCHMARK_2026_COHORTS,
   BENCHMARK_2026_METADATA,
@@ -135,7 +137,12 @@ export async function GET(
       .from('blog_posts')
       .select('slug, title, category, date, created_at, excerpt, priority')
       .eq('is_visible', true);
-    const posts = sortBlogPostsByDate((postsData as any[]) ?? []);
+    const dbPosts = (postsData as any[]) ?? [];
+    const dbSlugs = new Set(dbPosts.map((p) => p.slug));
+    const posts = sortBlogPostsByDate([
+      ...FLAGSHIP_BLOG_POSTS.filter((fp) => fp.is_visible && !dbSlugs.has(fp.slug)),
+      ...dbPosts,
+    ]);
 
     const lines = [
       '---',
@@ -165,12 +172,16 @@ export async function GET(
   // 3. Blog Post Detail (/blog/[slug])
   if (slug.length === 2 && slug[0] === 'blog') {
     const postSlug = slug[1];
-    const { data: post } = await supabase
-      .from('blog_posts')
-      .select('*')
-      .eq('slug', postSlug)
-      .eq('is_visible', true)
-      .maybeSingle();
+    let post: any = getFlagshipBlogBySlug(postSlug);
+    if (!post) {
+      const { data } = await supabase
+        .from('blog_posts')
+        .select('*')
+        .eq('slug', postSlug)
+        .eq('is_visible', true)
+        .maybeSingle();
+      post = data;
+    }
 
     if (!post) return notFoundMarkdown(`/blog/${postSlug}`);
 
@@ -336,6 +347,28 @@ export async function GET(
           ]
         : []),
     ];
+
+    const dossier = getCapabilityDossier(serviceSlug, cardSlug);
+    if (dossier) {
+      lines.push(
+        `## ${dossier.heading}`,
+        '',
+        dossier.executiveSummary,
+        '',
+        '### System Architecture Layers',
+        '',
+        ...dossier.architectureLayers.flatMap((l) => [`#### ${l.title}`, '', l.detail, '']),
+        '### Production Failure Modes & Engineering Guardrails',
+        '',
+        '| Production Symptom | Root Cause | Pixenox Fix |',
+        '| --- | --- | --- |',
+        ...dossier.failureModes.map((fm) => `| ${fm.symptom} | ${fm.rootCause} | ${fm.engineeringFix} |`),
+        '',
+        '### Technical FAQs',
+        '',
+        ...dossier.faqs.flatMap((f) => [`#### ${f.q}`, '', f.a, ''])
+      );
+    }
 
     return mdResponse(lines.join('\n'), canonical);
   }

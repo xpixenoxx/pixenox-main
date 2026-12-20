@@ -1,5 +1,6 @@
 import { createPublicSupabaseClient, getCanonicalSiteUrl } from '@/lib/supabase/public';
 import { sortBlogPostsByDate } from '@/lib/blog-utils';
+import { FLAGSHIP_BLOG_POSTS } from '@/lib/seo/flagship-blogs';
 
 export const revalidate = 3600;
 
@@ -26,7 +27,13 @@ export async function GET() {
     .select('slug, title, excerpt, category, date, created_at')
     .eq('is_visible', true);
 
-  const posts = sortBlogPostsByDate((data ?? []) as any[]).slice(0, 50);
+  const dbPosts = (data ?? []) as any[];
+  const dbSlugs = new Set(dbPosts.map((p) => p.slug));
+  const merged = [
+    ...FLAGSHIP_BLOG_POSTS.filter((fp) => fp.is_visible && !dbSlugs.has(fp.slug)),
+    ...dbPosts,
+  ];
+  const posts = sortBlogPostsByDate(merged).slice(0, 50);
 
   const itemsXml = posts
     .map((p) => {

@@ -7,9 +7,9 @@ export const revalidate = 3600;
 
 export async function generateMetadata(): Promise<Metadata> {
   const baseUrl = getCanonicalSiteUrl();
-  const title = 'AI Visibility Platforms Compared (2026): GEO & AEO Software Buyer Guide';
+  const title = 'AI Visibility & GEO Platforms Compared (2026) Buyer Guide';
   const description =
-    'Objective 2026 architectural comparison of GEO & AEO software platforms: traditional SEO suite AI toolkits, point citation trackers (AthenaHQ, Peec AI, Profound archetypes), agencies, and unified operating systems like Engenox by Pixenox—covering query fan-out visibility, real prompt panels, competitor benchmarking, and pricing models.';
+    'Compare 2026 GEO & AEO platforms (AthenaHQ, Peec AI, SEO suites vs Engenox) on fan-out visibility, prompt panels, competitor benchmarking & pricing.';
 
   return {
     title,
@@ -441,9 +441,33 @@ export default function CompareAiVisibilityPlatformsPage() {
           </div>
         </section>
 
+        {/* Section 4B: US & Global Market Coverage & Delivery Models */}
+        <section
+          style={{
+            display: 'grid',
+            gap: '14px',
+            padding: '26px 28px',
+            borderRadius: '18px',
+            background: 'rgba(255,255,255,0.02)',
+            border: '1px solid rgba(255,255,255,0.09)',
+          }}
+        >
+          <h2 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 700 }}>
+            5. US &amp; Global GEO Provider Landscape: Delivery Models Compared
+          </h2>
+          <p style={{ margin: 0, color: 'rgba(255,255,255,0.78)', lineHeight: 1.68 }}>
+            Enterprise buyers in the United States, UK, and EU frequently compare US-headquartered SaaS prompt trackers
+            (such as AthenaHQ and Profound), European prompt-monitoring platforms (such as Peec AI), and global
+            engineering-led operating systems. <strong>Pixenox Solutions Private Limited</strong> is incorporated in
+            India and delivers <strong>Engenox OS</strong> and hands-on AI Visibility Engineering globally—including
+            for US and European B2B technology teams requiring direct Next.js, Cloudflare, schema, and GSC API
+            remediation rather than monitoring-only dashboards.
+          </p>
+        </section>
+
         {/* Section 5: FAQs with native <details> */}
         <section style={{ display: 'grid', gap: '14px' }}>
-          <h2 style={{ margin: 0, fontSize: '1.55rem', fontWeight: 700 }}>5. Buyer &amp; Architect Frequently Asked Questions</h2>
+          <h2 style={{ margin: 0, fontSize: '1.55rem', fontWeight: 700 }}>6. Buyer &amp; Architect Frequently Asked Questions</h2>
           <div style={{ display: 'grid', gap: '10px' }}>
             {COMPARE_FAQS.map((f) => (
               <details

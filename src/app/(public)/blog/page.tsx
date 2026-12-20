@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { permanentRedirect } from 'next/navigation';
 import { createPublicSupabaseClient, getCanonicalSiteUrl } from '@/lib/supabase/public';
 import { sortBlogPostsByDate } from '@/lib/blog-utils';
+import { FLAGSHIP_BLOG_POSTS } from '@/lib/seo/flagship-blogs';
 import type { Metadata } from 'next';
 import './blog.css';
 
@@ -70,7 +71,22 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
     .eq('is_visible', true);
 
   const rawPosts = (data as BlogPost[]) ?? [];
-  const posts = sortBlogPostsByDate(rawPosts);
+  const dbSlugs = new Set(rawPosts.map((p) => p.slug));
+  const mergedPosts: BlogPost[] = [
+    ...FLAGSHIP_BLOG_POSTS.filter((fp) => fp.is_visible && !dbSlugs.has(fp.slug)).map((fp) => ({
+      id: fp.id,
+      slug: fp.slug,
+      title: fp.title,
+      date: fp.date,
+      category: fp.category,
+      image_url: fp.image_url,
+      excerpt: fp.excerpt,
+      priority: fp.priority,
+      created_at: fp.created_at,
+    })),
+    ...rawPosts,
+  ];
+  const posts = sortBlogPostsByDate(mergedPosts);
 
   const totalPages = Math.max(1, Math.ceil(posts.length / POSTS_PER_PAGE));
   if (currentPage > totalPages) {

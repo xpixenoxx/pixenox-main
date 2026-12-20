@@ -375,6 +375,112 @@ export const CAPABILITY_DOSSIERS: Record<string, CapabilityDossier> = {
       { href: '/blog/from-fragmented-tools-to-unified-platforms-the-case-for-convergence', label: 'From Fragmented Tools to Unified Platforms' },
     ],
   },
+
+  'ai-systems/ai-infrastructure': {
+    eyebrow: 'Production AI Serving & Model Gateways',
+    heading: 'Engineering Low-Latency, Fault-Tolerant AI Infrastructure for Enterprise Workloads',
+    executiveSummary:
+      'Moving an AI prototype into production fails when teams treat model APIs as drop-in microservices. Production AI infrastructure requires deterministic model routing, multi-provider failover, hybrid vector-plus-lexical retrieval, semantic caching, strict P99 latency budgets, and per-tenant cost attribution. Pixenox engineers resilient AI serving layers that run reliably across cloud, hybrid, and regulated on-premises environments.',
+    architectureLayers: [
+      {
+        title: '1. Multi-Model Gateway & Deterministic Fallback Plane',
+        detail:
+          'Routes requests across proprietary APIs and self-hosted open-weight models based on task complexity, latency SLA, and data-residency rules—with automatic circuit breakers and provider failover.',
+      },
+      {
+        title: '2. Hybrid Retrieval & Low-Latency Context Pipeline',
+        detail:
+          'Combines dense vector search, BM25 lexical matching, metadata RBAC filters, and reranking with sub-100ms retrieval targets so grounding stays accurate as corpora scale.',
+      },
+      {
+        title: '3. FinOps Cost Control & OpenTelemetry Instrumentation',
+        detail:
+          'Tracks token consumption, cache hit ratios, TTFT (Time-to-First-Token), and error rates per tenant and workflow—integrating seamlessly with enterprise observability stacks.',
+      },
+    ],
+    failureModes: [
+      {
+        symptom: 'Single LLM provider outage or rate-limit spike halts customer-facing workflows.',
+        rootCause: 'Hardcoded direct API calls with no unified gateway, exponential backoff, or secondary model fallback.',
+        engineeringFix: 'Deploy a centralized model gateway with provider health checks, token-bucket queuing, and verified fallback models.',
+      },
+      {
+        symptom: 'Inference costs scale faster than revenue as user adoption grows.',
+        rootCause: 'Sending uncached, oversized prompts to frontier reasoning models for routine classification and extraction.',
+        engineeringFix: 'Introduce tiered model routing, prompt prefix caching, and compact open-weight models for structured tasks.',
+      },
+    ],
+    metrics: [
+      { label: 'Gateway Availability', target: 'Multi-Provider Failover', rationale: 'Eliminates single-vendor rate-limit and outage bottlenecks.' },
+      { label: 'Retrieval Latency', target: '< 150ms P95 Hybrid Search', rationale: 'Keeps end-to-end streaming TTFT responsive under concurrent load.' },
+      { label: 'Unit Economics', target: 'Per-Tenant Token Attribution', rationale: 'Prevents runaway spend with hard quotas and semantic caching.' },
+    ],
+    faqs: [
+      {
+        q: 'When should an enterprise self-host open-weight models instead of using proprietary LLM APIs?',
+        a: 'Self-hosting open-weight models becomes economically and architecturally superior when workloads involve regulated PII/financial data residency, high-volume repetitive classification/extraction, or predictable steady-state GPU utilization.',
+      },
+      {
+        q: 'How does Pixenox separate production AI infrastructure engineering from real-time observability?',
+        a: 'This engineering practice builds the serving gateway, hybrid retrieval pipeline, and failover topology; for a deep dive into tracing, drift detection, and telemetry instrumentation, read our dedicated guide on Real-Time AI Infrastructure Visibility & Observability.',
+      },
+    ],
+    relatedLinks: [
+      { href: '/blog/real-time-ai-infrastructure-visibility-observability-guide', label: 'Deep-Dive Guide: Real-Time AI Infrastructure Visibility & Observability' },
+      { href: '/blog/open-weights-or-proprietary-api-the-real-math-behind-enterprise-llm-deployment', label: 'Open-Weights vs. Proprietary API: Enterprise LLM Math' },
+      { href: '/engineering/ai-systems', label: 'Explore AI Systems Engineering Pillar' },
+    ],
+  },
+
+  'ai-visibility/ai-citation-monitoring': {
+    eyebrow: 'Multi-Engine AI Citation Telemetry',
+    heading: 'Measuring Brand Mentions, Citation Accuracy & Retrieval Share Across AI Search Engines',
+    executiveSummary:
+      'Traditional rank trackers cannot tell you whether ChatGPT Search, Perplexity, Claude, or Google AI Overviews cite your domain, misstate your capabilities, or recommend three competitors instead. Pixenox engineers structured AI Citation Monitoring workflows powered by Engenox—correlating multi-engine citation presence directly with live HTTP extractability, RFC 9309 bot access, and Google Search Console conversational query telemetry.',
+    architectureLayers: [
+      {
+        title: '1. Query Fan-Out & Prompt-Set Telemetry',
+        detail:
+          'Combines live Google Search Console conversational long-tail queries with repeatable buyer evaluation benchmarks across product, comparison, and troubleshooting intents.',
+      },
+      {
+        title: '2. Citation Provenance & Root-Cause Correlation',
+        detail:
+          'Maps every missed or inaccurate AI citation directly to its underlying technical cause: WAF 403 bot blocks, JS-dependent rendering, entity ambiguity, or missing third-party corroboration.',
+      },
+      {
+        title: '3. Closed-Loop Remediation via Engenox OS',
+        detail:
+          'Turns telemetry findings into verifiable SSR, Schema.org @graph, Markdown twin, and IndexNow deployments rather than leaving teams with read-only dashboards.',
+      },
+    ],
+    failureModes: [
+      {
+        symptom: 'Synthetic citation dashboards fluctuate daily and contradict actual pipeline or GSC trends.',
+        rootCause: 'Single-run stateless LLM API checks that ignore non-deterministic web-search grounding and real user query distributions.',
+        engineeringFix: 'Anchor monitoring to multi-run web-grounded sampling cross-referenced with real Google Search Console query+page data.',
+      },
+    ],
+    metrics: [
+      { label: 'Diagnostic Correlation', target: 'HTTP + GSC + Entity Parity', rationale: 'Links every citation gap to an actionable engineering fix.' },
+      { label: 'Crawl Verification', target: '6-Bot RFC 9309 Coverage', rationale: 'Confirms OAI-SearchBot and PerplexityBot can actually fetch cited pages.' },
+    ],
+    faqs: [
+      {
+        q: 'Why does Perplexity cite competitors even when our site ranks on Google Page 1?',
+        a: 'Common causes include WAF 403 blocks on PerplexityBot, heavy client-side rendering that hides core copy from JS-blind fetchers, weak entity disambiguation, or stronger third-party citations pointing to competing domains.',
+      },
+      {
+        q: 'Can we audit our current AI citation readiness before deploying continuous monitoring?',
+        a: 'Yes. Run our free 20-signal AI Visibility & GEO Readiness Checker at /tools/ai-visibility-checker to inspect live bot permissions, SSR extractability, and entity schema immediately.',
+      },
+    ],
+    relatedLinks: [
+      { href: '/blog/perplexity-and-chatgpt-citation-tracking-architecture', label: 'Perplexity & ChatGPT Citation Tracking Architecture' },
+      { href: '/blog/why-perplexity-cites-competitors-instead-of-your-brand', label: 'Why Perplexity Cites Competitors Instead of Your Brand' },
+      { href: '/compare/ai-visibility-platforms', label: 'Compare AI Visibility Platforms (2026 Buyer Guide)' },
+    ],
+  },
 };
 
 export function getCapabilityDossier(serviceSlug: string, cardSlug: string): CapabilityDossier | null {

@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { createPublicSupabaseClient, getCanonicalSiteUrl } from '@/lib/supabase/public';
 import { sortBlogPostsByDate } from '@/lib/blog-utils';
+import { FLAGSHIP_BLOG_POSTS, getFlagshipBlogBySlug } from '@/lib/seo/flagship-blogs';
 import './blog-detail.css';
 import BlogExplainerPopup from '@/components/blog/BlogExplainerPopup';
 import BlogFaqBot from '@/components/blog/BlogFaqBot';
@@ -159,8 +160,9 @@ function inferPillarContext(slug: string, category: string, title: string) {
 }
 
 export async function generateStaticParams() {
+  const flagshipSlugs = FLAGSHIP_BLOG_POSTS.filter((p) => p.is_visible).map((p) => p.slug);
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-    return [];
+    return flagshipSlugs.map((slug) => ({ slug }));
   }
   const supabase = createPublicSupabaseClient();
   const { data } = await supabase
@@ -168,19 +170,26 @@ export async function generateStaticParams() {
     .select('slug')
     .eq('is_visible', true);
 
-  return (data ?? []).map((post) => ({ slug: post.slug }));
+  const unique = Array.from(new Set([...flagshipSlugs, ...(data ?? []).map((post) => post.slug)]));
+  return unique.map((slug) => ({ slug }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const supabase = createPublicSupabaseClient();
-  const { data: post } = await supabase
-    .from('blog_posts')
-    .select('title, excerpt, image_url, category, date, created_at')
-    .eq('slug', slug)
-    .eq('is_visible', true)
-    .limit(1)
-    .maybeSingle();
+  const flagship = getFlagshipBlogBySlug(slug);
+  let post: { title: string; excerpt?: string | null; image_url?: string | null; category?: string | null; date?: string | null; created_at?: string | null } | null = flagship;
+
+  if (!post) {
+    const supabase = createPublicSupabaseClient();
+    const { data } = await supabase
+      .from('blog_posts')
+      .select('title, excerpt, image_url, category, date, created_at')
+      .eq('slug', slug)
+      .eq('is_visible', true)
+      .limit(1)
+      .maybeSingle();
+    post = data;
+  }
 
   if (!post) {
     return {
@@ -192,6 +201,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const baseUrl = getCanonicalSiteUrl();
   const isoDate = toIsoDate(post.date, post.created_at);
   const desc = post.excerpt?.slice(0, 160) || `Read ${post.title} on the Pixenox engineering blog.`;
+  const ogImageUrl = post.image_url?.startsWith('/') ? `${baseUrl}${post.image_url}` : post.image_url;
 
   return {
     title: post.title,
@@ -202,14 +212,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       type: 'article',
       publishedTime: isoDate,
       authors: ['Muchakarla Sai Charan', 'Jagatha Hemanth Sai Ram'],
-      images: post.image_url ? [{ url: post.image_url, width: 1200, height: 630, alt: post.title }] : [],
+      images: ogImageUrl ? [{ url: ogImageUrl, width: 1200, height: 630, alt: post.title }] : [],
       url: `${baseUrl}/blog/${slug}`,
     },
     twitter: {
       card: 'summary_large_image',
       title: post.title,
       description: desc,
-      images: post.image_url ? [post.image_url] : [],
+      images: ogImageUrl ? [ogImageUrl] : [],
     },
     alternates: {
       canonical: `${baseUrl}/blog/${slug}`,
@@ -224,14 +234,19 @@ export default async function BlogDetailPage({ params }: Props) {
   const { slug } = await params;
   const supabase = createPublicSupabaseClient();
 
-  const { data: postData } = await supabase
-    .from('blog_posts')
-    .select('*')
-    .eq('slug', slug)
-    .eq('is_visible', true)
-    .maybeSingle();
+  const flagship = getFlagshipBlogBySlug(slug);
+  let post: BlogPost | null = flagship;
 
-  const post = postData as BlogPost | null;
+  if (!post) {
+    const { data: postData } = await supabase
+      .from('blog_posts')
+      .select('*')
+      .eq('slug', slug)
+      .eq('is_visible', true)
+      .maybeSingle();
+    post = postData as BlogPost | null;
+  }
+
   if (!post) notFound();
 
   const { data: allPosts } = await supabase
@@ -239,7 +254,13 @@ export default async function BlogDetailPage({ params }: Props) {
     .select('id, slug, title, priority, image_url, category, date, created_at')
     .eq('is_visible', true);
 
-  const allList = sortBlogPostsByDate((allPosts as any[]) ?? []);
+  const dbPosts = (allPosts as any[]) ?? [];
+  const dbSlugSet = new Set(dbPosts.map((p) => p.slug));
+  const mergedAll = [
+    ...FLAGSHIP_BLOG_POSTS.filter((fp) => fp.is_visible && !dbSlugSet.has(fp.slug)),
+    ...dbPosts,
+  ];
+  const allList = sortBlogPostsByDate(mergedAll);
   const pillar = inferPillarContext(post.slug, post.category || '', post.title);
 
   // Prefer sibling posts in the same category first for tighter topical interlinking
@@ -606,11 +627,29 @@ export default async function BlogDetailPage({ params }: Props) {
                   badge: 'Architecture',
                 }
               );
+            } else if (slug === 'real-time-ai-infrastructure-visibility-observability-guide') {
+              clusterLinks.push(
+                {
+                  href: '/engineering/ai-systems/ai-infrastructure',
+                  label: 'Production AI Infrastructure & Low-Latency LLM Serving Engineering',
+                  badge: 'Engineering Service',
+                },
+                {
+                  href: '/blog/from-fragmented-tools-to-unified-platforms-the-case-for-convergence',
+                  label: 'From Fragmented Tools to Unified Platforms: The Case for Convergence',
+                  badge: 'Related Guide',
+                },
+                {
+                  href: '/blog/beyond-etl-engineering-enterprise-data-platforms-that-scale-with-business-growth',
+                  label: 'Beyond ETL: Engineering Enterprise Data Platforms That Scale',
+                  badge: 'Related Guide',
+                }
+              );
             } else if (/seo|geo|aeo|perplexity|citation|llms|visibility|structured-data|knowledge-graph/i.test(slug)) {
               clusterLinks.push(
                 {
                   href: '/compare/ai-visibility-platforms',
-                  label: 'AI Visibility Platforms Compared (2026): GEO & AEO Software Buyer Guide',
+                  label: 'AI Visibility & GEO Platforms Compared (2026) Buyer Guide',
                   badge: 'Buyer Guide',
                 },
                 {
@@ -622,6 +661,16 @@ export default async function BlogDetailPage({ params }: Props) {
                   href: '/research/ai-visibility-benchmark-2026',
                   label: '2026 50-Domain Empirical AI Visibility Benchmark Study',
                   badge: 'Original Research',
+                },
+                {
+                  href: '/blog/technical-seo-for-ai-search-building-websites-ai-can-understand',
+                  label: 'Technical SEO for AI Search: Building Websites AI Can Understand',
+                  badge: 'Architecture Guide',
+                },
+                {
+                  href: '/blog/ai-visibility-why-traditional-seo-isnt-enough-for-ai-search',
+                  label: 'AI Visibility: Why Traditional SEO Is Not Enough for AI Search',
+                  badge: 'Deep Dive',
                 },
                 {
                   href: '/engineering/ai-visibility/geo-and-answer-engine-optimization',
