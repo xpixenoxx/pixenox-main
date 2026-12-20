@@ -256,6 +256,13 @@ export default function CompareAiVisibilityPlatformsPage() {
                     'Connected Organization / Founder / Product @id graphs with verified Wikidata QIDs & Speakable schema',
                   ],
                   [
+                    'Multi-Model Coverage & Reusable Agent Workflows',
+                    'Google AI Overviews add-on only; no agentic remediation workflows',
+                    'Broad LLM model monitoring (ChatGPT, Perplexity, Gemini, Claude); workflow tools like AirOps focus on content generation',
+                    'Manual editorial playbooks without reusable CI/CD guardrails',
+                    'Full multi-surface tracking (Google AI Overviews, ChatGPT Search, Perplexity, Claude) paired with reusable SSR, schema & IndexNow pipelines',
+                  ],
+                  [
                     'Pricing Model',
                     'Per-seat SaaS + paid AI module add-on',
                     'Prompt-volume tiers (scales steeply per 1,000 prompts/mo)',
@@ -556,6 +563,21 @@ export default function CompareAiVisibilityPlatformsPage() {
               }}
             >
               Read 50-Domain Study
+            </Link>
+            <Link
+              href="/blog/query-fan-out-and-geo-architecture-2026-engineering-blueprint"
+              style={{
+                padding: '11px 20px',
+                borderRadius: '999px',
+                background: 'rgba(255,255,255,0.06)',
+                border: '1px solid rgba(255,255,255,0.18)',
+                color: '#c4b5fd',
+                fontWeight: 500,
+                textDecoration: 'none',
+                fontSize: '0.9rem',
+              }}
+            >
+              Read 2026 GEO Blueprint
             </Link>
           </div>
         </section>

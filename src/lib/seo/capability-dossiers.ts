@@ -481,6 +481,61 @@ export const CAPABILITY_DOSSIERS: Record<string, CapabilityDossier> = {
       { href: '/compare/ai-visibility-platforms', label: 'Compare AI Visibility Platforms (2026 Buyer Guide)' },
     ],
   },
+
+  'ai-visibility/structured-data-and-knowledge-graph-engineering': {
+    eyebrow: 'Entity Graphs & Schema.org @graph',
+    heading: 'Structured Data & Knowledge Graph Engineering for Unambiguous AI Entity Resolution',
+    executiveSummary:
+      'Disconnected per-page JSON-LD snippets fail to resolve brand ambiguity inside Google’s Knowledge Graph and LLM retrieval pipelines. Pixenox engineers persistent Schema.org @graph architectures—connecting Organization, Founder, Product, SoftwareApplication, TechArticle, Dataset, and FAQPage nodes through deterministic @id URIs and verified external Wikidata sameAs links so search engines and AI models recognize your exact legal and technical identity.',
+    architectureLayers: [
+      {
+        title: '1. Persistent Root Entity @graph Architecture',
+        detail:
+          'Declares canonical @id anchors once at the root layout (Organization, WebSite, Founders, Flagship Software) so every downstream article, service, and dataset references a single verifiable entity graph without duplication.',
+      },
+      {
+        title: '2. External Authority & Wikidata QID Disambiguation',
+        detail:
+          'Links core concepts, corporate registrations, and official profiles via sameAs and about/mentions properties anchored to Wikidata QIDs—eliminating phonetic brand collisions in entity extraction.',
+      },
+      {
+        title: '3. Eligible Rich-Result & Speakable Schema Automation',
+        detail:
+          'Generates truthful, visible-content-matched BreadcrumbList, Dataset, FAQPage, Service, JobPosting, and SpeakableSpecification JSON-LD validated continuously in CI.',
+      },
+    ],
+    failureModes: [
+      {
+        symptom: 'Search engines and LLMs confuse your company name with similarly named entities in other industries.',
+        rootCause: 'Missing legalName, corporate identifiers, persistent @id references, and external sameAs corroboration.',
+        engineeringFix: 'Deploy a unified root @graph tied to verifiable registry identifiers and consistent cross-web entity boilerplate.',
+      },
+      {
+        symptom: 'Rich results fail to appear despite having JSON-LD scripts on the page.',
+        rootCause: 'Schema claims contradict visible HTML content, omit required properties, or contain unescaped JSON syntax errors.',
+        engineeringFix: 'Generate JSON-LD directly from the same typed data source that renders visible SSR HTML and validate 100% of blocks at build time.',
+      },
+    ],
+    metrics: [
+      { label: 'Graph Integrity', target: '100% Valid Connected @id Nodes', rationale: 'Zero orphaned schema fragments or JSON parse failures across all routes.' },
+      { label: 'Rich Result Parsing', target: 'Verified via GSC URL Inspection', rationale: 'Confirms Google parses Breadcrumbs, Datasets, and eligible types cleanly.' },
+    ],
+    faqs: [
+      {
+        q: 'How does structured data improve Knowledge Graph visibility for an enterprise brand?',
+        a: 'Structured data gives search engines and AI extraction pipelines explicit machine-readable triples (Organization → makes → Product, Person → founded → Organization) anchored to persistent @id URIs and external sameAs references, reducing entity ambiguity.',
+      },
+      {
+        q: 'Why is a connected Schema.org @graph better than isolated JSON-LD blocks?',
+        a: 'Isolated blocks force crawlers to guess whether the publisher of a blog post is the same organization that owns a product or dataset. A connected @graph binds every page into one verifiable corporate knowledge graph.',
+      },
+    ],
+    relatedLinks: [
+      { href: '/blog/structured-data-vs-knowledge-graphs-why-ai-needs-both-to-understand-your-busines', label: 'Structured Data vs. Knowledge Graphs: Why AI Needs Both' },
+      { href: '/blog/query-fan-out-and-geo-architecture-2026-engineering-blueprint', label: '2026 Query Fan-Out & GEO Architecture Blueprint' },
+      { href: '/tools/ai-visibility-checker', label: 'Inspect Your Site JSON-LD @graph Live' },
+    ],
+  },
 };
 
 export function getCapabilityDossier(serviceSlug: string, cardSlug: string): CapabilityDossier | null {
